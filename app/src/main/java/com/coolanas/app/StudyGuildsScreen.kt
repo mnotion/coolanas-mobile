@@ -387,7 +387,11 @@ fun StudyGuildsScreen(
                 invitations = GuildInvitationsData()
             }
         } catch (exception: Exception) {
-            error = guildErrorForDisplay(exception.message) ?: "Could not load your Guild."
+            error = if (isGuildTransientTransportError(exception.message)) {
+                null
+            } else {
+                guildErrorForDisplay(exception.message) ?: "Could not load your Guild."
+            }
         } finally {
             loading = false
         }
@@ -593,7 +597,11 @@ fun StudyGuildsScreen(
                 }
                 messages = mergeGuildMessageLists(messages, refreshed)
             } catch (exception: Exception) {
-                error = guildErrorForDisplay(exception.message) ?: "Message could not be sent. Please try again."
+                error = if (isGuildTransientTransportError(exception.message)) {
+                    null
+                } else {
+                    guildErrorForDisplay(exception.message) ?: "Message could not be sent. Please try again."
+                }
             } finally {
                 sending = false
             }
