@@ -247,6 +247,7 @@ fun StudyGuildsScreen(
 ) {
     val context = LocalContext.current
     val hostActivity = remember(context) { context.findHostActivity() }
+    val isImeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val scope = rememberCoroutineScope()
     var page by remember(userId) { mutableStateOf(GuildPage.Home) }
     var guild by remember(userId) { mutableStateOf<GuildData?>(null) }
@@ -639,7 +640,12 @@ fun StudyGuildsScreen(
         Column(
             Modifier.fillMaxSize().then(
                 if (joinedHomeLayout) {
-                    Modifier.padding(top = 10.dp, bottom = 100.dp)
+                    Modifier
+                        .windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top))
+                        .padding(
+                            top = 10.dp,
+                            bottom = if (isImeVisible) 0.dp else 100.dp
+                        )
                 } else {
                     Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 100.dp)
                 }
