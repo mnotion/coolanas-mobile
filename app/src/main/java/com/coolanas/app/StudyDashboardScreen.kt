@@ -10,6 +10,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerialName
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.foundation.text.KeyboardOptions
@@ -55,6 +56,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -182,6 +185,7 @@ fun StudyDashboardScreen(
     var inlineSubjectDraft by remember(userId) { mutableStateOf("") }
     val inlineSubjectFocusRequester = remember { FocusRequester() }
     var activePage by remember(userId) { mutableStateOf(DashboardPage.Timer) }
+    var hasJoinedGuild by remember(userId) { mutableStateOf(false) }
     val showAnalytics = activePage == DashboardPage.Analytics
     val showMessages = activePage == DashboardPage.Messages
     var analyticsSnapshot by remember(userId) { mutableStateOf(StudyAnalyticsSnapshot()) }
@@ -231,6 +235,16 @@ fun StudyDashboardScreen(
         if (inlineEditingSubject != null) {
             delay(100L)
             runCatching { inlineSubjectFocusRequester.requestFocus() }
+        }
+    }
+
+    LaunchedEffect(userId) {
+        hasJoinedGuild = withContext(Dispatchers.IO) {
+            runCatching {
+                SupabaseClientProvider.client.postgrest
+                    .rpc("coolanas_guild_get_or_create")
+                    .decodeAs<GuildData?>() != null
+            }.getOrDefault(false)
         }
     }
 
@@ -584,7 +598,21 @@ fun StudyDashboardScreen(
                     serverNowMillis = now + serverClockOffsetMs,
                     onToggleTimer = { runStopwatchAction(if (timer.startedAtMs != null) "pause" else "start") },
                     onResetTimer = { runStopwatchAction("reset") },
-                    onOpenTimer = { activePage = DashboardPage.Timer }
+                    onOpenTimer = { activePage = DashboardPage.Timer },
+                    onStartTimerInGuild = {
+                        if (timer.startedAtMs == null) {
+                            if (selectedSubject.isNullOrBlank()) {
+                                activePage = DashboardPage.Timer
+                                runStopwatchAction("start")
+                            } else {
+                                runStopwatchAction("start")
+                                activePage = DashboardPage.Guilds
+                            }
+                        } else {
+                            activePage = DashboardPage.Guilds
+                        }
+                    },
+                    onGuildMembershipChanged = { hasJoinedGuild = it }
                 )
                 DashboardPage.Timer -> {
         if (timerRunning || !selectedSubject.isNullOrBlank()) {
@@ -787,7 +815,12 @@ fun StudyDashboardScreen(
                             background = if (timerPaused) Color(0xFFD6B84E) else Color(0xFF171717),
                             foreground = if (timerPaused) Color(0xFF17140A) else Color.White,
                             onClick = {
-                                runStopwatchAction(if (timerRunning) "pause" else "start")
+                                if (!timerRunning && hasJoinedGuild && !selectedSubject.isNullOrBlank()) {
+                                    runStopwatchAction("start")
+                                    activePage = DashboardPage.Guilds
+                                } else {
+                                    runStopwatchAction(if (timerRunning) "pause" else "start")
+                                }
                             },
                             icon = if (timerRunning) TimerControlIcon.Pause else TimerControlIcon.Play,
                             enabled = stopwatchReady && !stopwatchBusy && subjectsEditable &&
@@ -1003,8 +1036,29 @@ fun StudyDashboardScreen(
                 }
             }
 
+        val guildKeyboardVisible = activePage == DashboardPage.Guilds &&
+            WindowInsets.ime.getBottom(LocalDensity.current) > 0
+
+        if (activePage == DashboardPage.Guilds && !guildKeyboardVisible) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(148.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color(0xFF172033).copy(alpha = 0.025f),
+                                Color(0xFF172033).copy(alpha = 0.12f)
+                            )
+                        )
+                    )
+            )
+        }
+
         AnimatedVisibility(
-            visible = !(activePage == DashboardPage.Timer && timerRunning),
+            visible = !(activePage == DashboardPage.Timer && timerRunning) && !guildKeyboardVisible,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp),
             enter = fadeIn(tween(420, easing = FastOutSlowInEasing)) +
                 slideInVertically(initialOffsetY = { it / 2 }, animationSpec = tween(520, easing = FastOutSlowInEasing)),
