@@ -307,7 +307,7 @@ fun StudyGuildsScreen(
                 invitations = GuildInvitationsData()
             }
         } catch (exception: Exception) {
-            error = exception.message ?: "Could not load your Guild."
+            error = guildErrorForDisplay(exception.message) ?: "Could not load your Guild."
         } finally {
             loading = false
         }
@@ -484,7 +484,7 @@ fun StudyGuildsScreen(
         scope.launch {
             try {
                 NativeGuildRepository.sendMessage(current.id, userId, body)
-                messageDraft = ""
+                if (messageDraft.trim() == body) messageDraft = ""
                 val refreshed = if (page == GuildPage.Home) {
                     NativeGuildRepository.latestMessages(current.id)
                 } else {
@@ -492,7 +492,7 @@ fun StudyGuildsScreen(
                 }
                 messages = mergeGuildMessageLists(messages, refreshed)
             } catch (exception: Exception) {
-                error = exception.message ?: "Message could not be sent."
+                error = guildErrorForDisplay(exception.message) ?: "Message could not be sent. Please try again."
             } finally {
                 sending = false
             }
@@ -665,7 +665,7 @@ fun StudyGuildsScreen(
             .then(
                 if (joinedHomeLayout) {
                     Modifier.drawBehind {
-                        val spacing = 55.dp.toPx()
+                        val spacing = 25.dp.toPx()
                         val strokeWidth = 1.dp.toPx()
                         var x = 0f
                         while (x <= size.width) {
@@ -811,7 +811,7 @@ fun StudyGuildsScreen(
             if (error != null && !(page == GuildPage.Home && currentGuild != null) &&
                 page !in listOf(GuildPage.Chat, GuildPage.Bazaar, GuildPage.StudyingNow)
             ) {
-                Text(error.orEmpty(), color = Color(0xFFB42318), fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                Text(guildErrorForDisplay(error) ?: error.orEmpty(), color = Color(0xFFB42318), fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
             }
             if (infoMessage != null && !(page == GuildPage.Home && currentGuild != null)) {
                 Text(infoMessage.orEmpty(), color = Color(0xFF246CCB), fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
@@ -1080,7 +1080,7 @@ private fun GuildChatContent(
                 }
             }
         }
-        if (!error.isNullOrBlank()) Text(error, color = Color(0xFFB42318), fontSize = 11.sp, modifier = Modifier.padding(vertical = 4.dp))
+        if (!error.isNullOrBlank()) Text(guildErrorForDisplay(error).orEmpty(), color = Color(0xFFB42318), fontSize = 11.sp, modifier = Modifier.padding(vertical = 4.dp))
         Row(
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)

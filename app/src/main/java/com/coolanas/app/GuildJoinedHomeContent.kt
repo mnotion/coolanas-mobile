@@ -2,7 +2,6 @@ package com.coolanas.app
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,15 +45,19 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.input.key.Key
@@ -109,9 +112,8 @@ internal fun GuildJoinedHomeContent(
     val foreground = if (isDark) Color(0xFFF4F4F4) else Color(0xFF20242B)
     val muted = if (isDark) Color(0xFFB7BAC1) else Color(0xFF77849A)
     val outline = if (isDark) Color(0xFF4D5058) else Color(0xFFE0E7F2)
-    val incomingBubble = if (isDark) Color(0xFF303238) else Color(0xFFF5F6F8)
-    val outgoingBubble = if (isDark) Color(0xFF33445A) else Color(0xFFEAF1FB)
-    val bubbleBorder = if (isDark) Color.White.copy(alpha = 0.12f) else Color(0xFF787878).copy(alpha = 0.16f)
+    val incomingBubble = (if (isDark) Color(0xFF303238) else Color(0xFFF5F6F8)).copy(alpha = 0.76f)
+    val outgoingBubble = (if (isDark) Color(0xFF33445A) else Color(0xFFEAF1FB)).copy(alpha = 0.76f)
 
     var channelMenuExpanded by remember(guild.id) { mutableStateOf(false) }
     var toolsMenuExpanded by remember(guild.id) { mutableStateOf(false) }
@@ -198,7 +200,28 @@ internal fun GuildJoinedHomeContent(
         ) {
             val bubbleMaxWidth = maxWidth * 0.82f
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        if (size.height > 0f) {
+                            val topFadeEnd = (30.dp.toPx() / size.height).coerceIn(0.02f, 0.20f)
+                            val bottomFadeStart = (1f - 58.dp.toPx() / size.height)
+                                .coerceIn(topFadeEnd, 0.98f)
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    0f to Color.Transparent,
+                                    topFadeEnd to Color.White,
+                                    bottomFadeStart to Color.White,
+                                    1f to Color.Transparent,
+                                    startY = 0f,
+                                    endY = size.height
+                                ),
+                                blendMode = BlendMode.DstIn
+                            )
+                        }
+                    },
                 state = listState,
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(0.dp)
@@ -244,7 +267,11 @@ internal fun GuildJoinedHomeContent(
                     val startsVisibleViewport = message.id == firstVisibleMessageKey
                     val sameSender = previous?.senderId == message.senderId && !startsVisibleViewport
                     val mine = message.senderId == currentUserId
-                    val sender = members.firstOrNull { it.stableId == message.senderId }
+                    val sender = members.firstOrNull {
+                        it.userId == message.senderId || it.id == message.senderId
+                    }
+                    val next = messages.getOrNull(index + 1)
+                    val showTimestamp = next?.senderId != message.senderId
 
                     GuildMobileMessageRow(
                         message = message,
@@ -255,7 +282,7 @@ internal fun GuildJoinedHomeContent(
                         foreground = foreground,
                         muted = muted,
                         bubbleBackground = if (mine) outgoingBubble else incomingBubble,
-                        bubbleBorder = bubbleBorder
+                        showTimestamp = showTimestamp
                     )
                 }
             }
@@ -263,7 +290,7 @@ internal fun GuildJoinedHomeContent(
 
         if (!error.isNullOrBlank() || !statusMessage.isNullOrBlank()) {
             Text(
-                text = error ?: statusMessage.orEmpty(),
+                text = guildErrorForDisplay(error) ?: statusMessage.orEmpty(),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp),
                 color = if (!error.isNullOrBlank()) Color(0xFFB42318) else muted,
                 fontSize = 10.sp,
@@ -274,7 +301,6 @@ internal fun GuildJoinedHomeContent(
         GuildMobileComposer(
             value = draft,
             sending = sending,
-            surface = surface,
             foreground = foreground,
             muted = muted,
             onValueChange = onDraftChange,
@@ -337,14 +363,27 @@ private fun GuildMobileControlRow(
     onDisbandGuild: () -> Unit,
     isOwner: Boolean
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp)
-            .height(64.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
+    Box(Modifier.fillMaxWidth().height(78.dp)) {
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(24.dp)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.30f))
+                    )
+                )
+        )
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp)
+                .height(64.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
         Box(Modifier.size(52.dp)) {
             GuildMobileRoundControl(
                 surface = surface,
@@ -442,6 +481,7 @@ private fun GuildMobileControlRow(
                 }
             }
         }
+        }
     }
 }
 
@@ -532,7 +572,7 @@ private fun GuildMobileMessageRow(
     foreground: Color,
     muted: Color,
     bubbleBackground: Color,
-    bubbleBorder: Color
+    showTimestamp: Boolean
 ) {
     val groupTop = if (sameSender) 4.dp else 12.dp
     Row(
@@ -579,7 +619,6 @@ private fun GuildMobileMessageRow(
                     .widthIn(max = bubbleMaxWidth)
                     .clip(bubbleShape)
                     .background(bubbleBackground)
-                    .border(1.dp, bubbleBorder, bubbleShape)
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
                 Text(
@@ -590,14 +629,16 @@ private fun GuildMobileMessageRow(
                 )
             }
 
-            Text(
-                formatGuildMobileTime(message.createdAt),
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp, start = 3.dp, end = 3.dp),
-                color = muted.copy(alpha = 0.78f),
-                fontSize = 9.sp,
-                textAlign = if (mine) TextAlign.End else TextAlign.Start,
-                style = TextStyle(fontFeatureSettings = "tnum")
-            )
+            if (showTimestamp) {
+                Text(
+                    formatGuildMobileTime(message.createdAt),
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp, start = 3.dp, end = 3.dp),
+                    color = muted.copy(alpha = 0.78f),
+                    fontSize = 9.sp,
+                    textAlign = if (mine) TextAlign.End else TextAlign.Start,
+                    style = TextStyle(fontFeatureSettings = "tnum")
+                )
+            }
         }
     }
 }
@@ -606,36 +647,20 @@ private fun GuildMobileMessageRow(
 private fun GuildMobileComposer(
     value: String,
     sending: Boolean,
-    surface: Color,
     foreground: Color,
     muted: Color,
     onValueChange: (String) -> Unit,
     onSend: () -> Unit
 ) {
-    val shape = RoundedCornerShape(26.dp)
     val enabled = value.isNotBlank() && !sending
     val iconTint = if (enabled) GuildJoinedBlue else muted.copy(alpha = 0.72f)
+    val keyboardController = LocalSoftwareKeyboardController.current
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 14.dp, vertical = 7.dp)
             .height(56.dp)
-            .clip(shape)
-            .background(surface.copy(alpha = if (surface.luminance() < 0.5f) 0.88f else 0.90f))
-            .drawBehind {
-                val radius = CornerRadius(26.dp.toPx(), 26.dp.toPx())
-                drawRoundRect(
-                    color = Color.White.copy(alpha = if (surface.luminance() < 0.5f) 0.12f else 0.16f),
-                    cornerRadius = radius,
-                    style = Stroke(width = 3.dp.toPx())
-                )
-                drawRoundRect(
-                    color = Color.White.copy(alpha = if (surface.luminance() < 0.5f) 0.22f else 0.34f),
-                    cornerRadius = radius,
-                    style = Stroke(width = 1.dp.toPx())
-                )
-            }
             .padding(start = 13.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -650,12 +675,12 @@ private fun GuildMobileComposer(
                 .onPreviewKeyEvent { event ->
                     if (event.type == KeyEventType.KeyDown && event.key == Key.Enter) {
                         if (enabled) onSend()
+                        keyboardController?.show()
                         true
                     } else {
                         false
                     }
                 },
-            enabled = !sending,
             singleLine = true,
             maxLines = 1,
             textStyle = TextStyle(
@@ -666,7 +691,10 @@ private fun GuildMobileComposer(
             cursorBrush = SolidColor(GuildJoinedBlue),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
             keyboardActions = KeyboardActions(
-                onSend = { if (enabled) onSend() }
+                onSend = {
+                    if (enabled) onSend()
+                    keyboardController?.show()
+                }
             ),
             decorationBox = { innerTextField ->
                 Box(
@@ -724,3 +752,22 @@ private fun formatGuildMobileTime(value: String): String = runCatching {
     Instant.parse(value).atZone(java.time.ZoneId.systemDefault())
         .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault()))
 }.getOrDefault("")
+
+internal fun guildErrorForDisplay(value: String?): String? {
+    val message = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    val lower = message.lowercase(Locale.ROOT)
+    val technicalTransportError = listOf(
+        "http request",
+        "response exception",
+        "io.ktor",
+        "status code",
+        "request timeout",
+        "failed to execute",
+        "connection refused"
+    ).any(lower::contains)
+    return if (technicalTransportError) {
+        "Couldn't connect to the Guild. Check your connection and try again."
+    } else {
+        message
+    }
+}

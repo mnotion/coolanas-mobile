@@ -1049,8 +1049,9 @@ fun StudyDashboardScreen(
                         Brush.verticalGradient(
                             colors = listOf(
                                 Color.Transparent,
-                                Color(0xFF172033).copy(alpha = 0.025f),
-                                Color(0xFF172033).copy(alpha = 0.12f)
+                                Color(0xFF080808).copy(alpha = 0.12f),
+                                Color(0xFF080808).copy(alpha = 0.30f),
+                                Color(0xFF080808).copy(alpha = 0.46f)
                             )
                         )
                     )
