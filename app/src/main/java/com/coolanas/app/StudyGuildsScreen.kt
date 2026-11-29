@@ -46,6 +46,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.functions.functions
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.Headers
+import io.ktor.http.HttpHeaders
 import io.github.jan.supabase.realtime.PostgresAction
 import io.github.jan.supabase.realtime.channel
 import io.github.jan.supabase.realtime.decodeRecord
@@ -53,16 +58,18 @@ import io.github.jan.supabase.realtime.postgresChangeFlow
 import io.github.jan.supabase.realtime.realtime
 import io.github.jan.supabase.storage.storage
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerialName
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.net.HttpURLConnection
@@ -84,16 +91,12 @@ private val GuildPalette = listOf("#347FDF", "#8B65D9", "#E86A9A", "#F0C85A", "#
 
 private enum class GuildPage { Home, Chat, Bazaar, StudyingNow, Create, Invitations, Edit }
 
-@Serializable
 private data class GuildMemberAvatarLookup(
-    @SerialName("user_id") val userId: String = "",
-    val username: String = "",
-    @SerialName("matched_username") val matchedUsername: String? = null,
-    @SerialName("google_avatar") val googleAvatar: String? = null,
-    @SerialName("avatar_url") val avatarUrl: String? = null,
-    @SerialName("picture_url") val pictureUrl: String? = null
+    val username: String,
+    val pictureUrl: String?,
+    val googleAvatar: String?
 ) {
-    val imageUrl: String? get() = pictureUrl ?: avatarUrl ?: googleAvatar
+    val imageUrl: String? get() = pictureUrl ?: googleAvatar
 }
 
 private object NativeGuildRepository {
@@ -111,36 +114,43 @@ private object NativeGuildRepository {
         client.postgrest.rpc("coolanas_guild_member_status").decodeList<GuildMemberStatusData>()
     }
 
-    // Guild membership responses do not consistently include Google profile images.
-    // Resolve missing avatars through the same public profile search used by Messages.
+    // Use the same public profile-picture directory as the website. It includes
+    // custom uploaded images as well as Google avatar URLs for non-friends.
     suspend fun memberAvatarUrls(members: List<GuildMemberData>): Map<String, String> =
         withContext(Dispatchers.IO) {
-            val candidates = members
-                .filter { it.imageUrl.isNullOrBlank() && it.username.isNotBlank() }
-                .distinctBy { it.stableId }
-                .take(40)
-            coroutineScope {
-                candidates.map { member ->
-                    async {
-                        runCatching {
-                            val rows = client.postgrest.rpc(
-                                function = "coolanas_friend_search",
-                                parameters = buildJsonObject {
-                                    put("p_query", JsonPrimitive(member.username.trim()))
-                                }
-                            ).decodeList<GuildMemberAvatarLookup>()
-                            val match = rows.firstOrNull {
-                                member.userId.isNotBlank() && it.userId == member.userId
-                            } ?: rows.firstOrNull {
-                                it.username.equals(member.username, ignoreCase = true) ||
-                                    it.matchedUsername.equals(member.username, ignoreCase = true)
-                            }
-                            match?.imageUrl?.takeIf { it.startsWith("https://", ignoreCase = true) }
-                                ?.let { member.stableId to it }
-                        }.getOrNull()
-                    }
-                }.awaitAll().filterNotNull().toMap()
+            val missing = members.filter {
+                it.imageUrl.isNullOrBlank() && it.username.isNotBlank()
             }
+            if (missing.isEmpty()) return@withContext emptyMap()
+
+            val response = client.functions.invoke(
+                function = "coolanas-files-b2",
+                body = buildJsonObject {
+                    put("action", JsonPrimitive("profile_picture_directory"))
+                },
+                headers = Headers.build {
+                    append(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                }
+            )
+            val root = Json.parseToJsonElement(response.bodyAsText()).jsonObject
+            val error = root["error"]?.jsonPrimitive?.contentOrNull
+            if (!error.isNullOrBlank()) throw IllegalStateException(error)
+            val directory = root["users"]?.jsonArray.orEmpty().mapNotNull { entry ->
+                val row = entry.jsonObject
+                val username = row["username"]?.jsonPrimitive?.contentOrNull
+                    ?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                val picture = row["pictureUrl"]?.jsonPrimitive?.contentOrNull
+                val google = row["googleAvatar"]?.jsonPrimitive?.contentOrNull
+                GuildMemberAvatarLookup(username, picture, google)
+            }
+            missing.mapNotNull { member ->
+                val match = directory.firstOrNull {
+                    it.username.equals(member.username.trim(), ignoreCase = true)
+                }
+                match?.imageUrl
+                    ?.takeIf { it.startsWith("https://", ignoreCase = true) }
+                    ?.let { member.stableId to it }
+            }.toMap()
         }
 
     suspend fun publicDirectory(page: Int): GuildPublicDirectoryData = withContext(Dispatchers.IO) {
