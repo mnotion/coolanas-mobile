@@ -1110,7 +1110,7 @@ private fun CoolanasBottomNavigation(
         modifier = modifier
             .fillMaxWidth(0.88f)
             .widthIn(max = 380.dp)
-            .height(62.dp),
+            .height(if (activePage == DashboardPage.Guilds) 68.dp else 62.dp),
         shape = RoundedCornerShape(32.dp),
         color = if (activePage != DashboardPage.Timer) Color(0xF7FFFFFF) else Color(0xE522252B),
         border = androidx.compose.foundation.BorderStroke(
@@ -1166,7 +1166,7 @@ private fun CoolanasBottomNavigation(
                     Text(
                         label,
                         color = iconTint,
-                        fontSize = 10.sp,
+                        fontSize = if (activePage == DashboardPage.Guilds) 11.sp else 10.sp,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                     )
                 }
