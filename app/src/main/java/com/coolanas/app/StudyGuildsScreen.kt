@@ -9,6 +9,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.util.LruCache
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -52,10 +53,15 @@ import io.github.jan.supabase.realtime.postgresChangeFlow
 import io.github.jan.supabase.realtime.realtime
 import io.github.jan.supabase.storage.storage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -78,6 +84,18 @@ private val GuildPalette = listOf("#347FDF", "#8B65D9", "#E86A9A", "#F0C85A", "#
 
 private enum class GuildPage { Home, Chat, Bazaar, StudyingNow, Create, Invitations, Edit }
 
+@Serializable
+private data class GuildMemberAvatarLookup(
+    @SerialName("user_id") val userId: String = "",
+    val username: String = "",
+    @SerialName("matched_username") val matchedUsername: String? = null,
+    @SerialName("google_avatar") val googleAvatar: String? = null,
+    @SerialName("avatar_url") val avatarUrl: String? = null,
+    @SerialName("picture_url") val pictureUrl: String? = null
+) {
+    val imageUrl: String? get() = pictureUrl ?: avatarUrl ?: googleAvatar
+}
+
 private object NativeGuildRepository {
     private val client get() = SupabaseClientProvider.client
 
@@ -92,6 +110,38 @@ private object NativeGuildRepository {
     suspend fun memberStatuses(): List<GuildMemberStatusData> = withContext(Dispatchers.IO) {
         client.postgrest.rpc("coolanas_guild_member_status").decodeList<GuildMemberStatusData>()
     }
+
+    // Guild membership responses do not consistently include Google profile images.
+    // Resolve missing avatars through the same public profile search used by Messages.
+    suspend fun memberAvatarUrls(members: List<GuildMemberData>): Map<String, String> =
+        withContext(Dispatchers.IO) {
+            val candidates = members
+                .filter { it.imageUrl.isNullOrBlank() && it.username.isNotBlank() }
+                .distinctBy { it.stableId }
+                .take(40)
+            coroutineScope {
+                candidates.map { member ->
+                    async {
+                        runCatching {
+                            val rows = client.postgrest.rpc(
+                                function = "coolanas_friend_search",
+                                parameters = buildJsonObject {
+                                    put("p_query", JsonPrimitive(member.username.trim()))
+                                }
+                            ).decodeList<GuildMemberAvatarLookup>()
+                            val match = rows.firstOrNull {
+                                member.userId.isNotBlank() && it.userId == member.userId
+                            } ?: rows.firstOrNull {
+                                it.username.equals(member.username, ignoreCase = true) ||
+                                    it.matchedUsername.equals(member.username, ignoreCase = true)
+                            }
+                            match?.imageUrl?.takeIf { it.startsWith("https://", ignoreCase = true) }
+                                ?.let { member.stableId to it }
+                        }.getOrNull()
+                    }
+                }.awaitAll().filterNotNull().toMap()
+            }
+        }
 
     suspend fun publicDirectory(page: Int): GuildPublicDirectoryData = withContext(Dispatchers.IO) {
         client.postgrest.rpc(
@@ -252,7 +302,8 @@ fun StudyGuildsScreen(
     onResetTimer: () -> Unit,
     onOpenTimer: () -> Unit,
     onStartTimerInGuild: () -> Unit,
-    onGuildMembershipChanged: (Boolean) -> Unit
+    onGuildMembershipChanged: (Boolean) -> Unit,
+    networkRevision: Int
 ) {
     val context = LocalContext.current
     val hostActivity = remember(context) { context.findHostActivity() }
@@ -268,6 +319,8 @@ fun StudyGuildsScreen(
     var publicTimers by remember(userId) { mutableStateOf<List<GuildPublicTimerData>>(emptyList()) }
     var activeTimerClockOffset by remember(userId) { mutableStateOf(0L) }
     var messages by remember(userId) { mutableStateOf<List<GuildMessageData>>(emptyList()) }
+    var messageScope by remember(userId) { mutableStateOf<String?>(null) }
+    var memberAvatarOverrides by remember(userId) { mutableStateOf<Map<String, String>>(emptyMap()) }
     var messagesLoaded by remember(userId) { mutableStateOf(false) }
     var hasOlderMessages by remember(userId) { mutableStateOf(false) }
     var messageDraft by remember(userId) { mutableStateOf("") }
@@ -295,9 +348,36 @@ fun StudyGuildsScreen(
         error = null
         try {
             val loaded = NativeGuildRepository.currentGuild()
-            guild = loaded
+            val visibleMembers = loaded?.members.orEmpty().map { member ->
+                val resolved = memberAvatarOverrides[member.stableId]
+                if (member.imageUrl.isNullOrBlank() && !resolved.isNullOrBlank()) {
+                    member.copy(avatarUrl = resolved)
+                } else {
+                    member
+                }
+            }
+            guild = loaded?.copy(members = visibleMembers)
             onGuildMembershipChanged(loaded != null)
             if (loaded != null) {
+                if (loaded.members.any { it.imageUrl.isNullOrBlank() }) {
+                    scope.launch {
+                        val resolved = runCatching {
+                            NativeGuildRepository.memberAvatarUrls(loaded.members)
+                        }.getOrDefault(emptyMap())
+                        if (resolved.isNotEmpty()) {
+                            memberAvatarOverrides = memberAvatarOverrides + resolved
+                            val current = guild
+                            if (current?.id == loaded.id) {
+                                guild = current.copy(members = current.members.map { member ->
+                                    val image = resolved[member.stableId]
+                                    if (member.imageUrl.isNullOrBlank() && !image.isNullOrBlank()) {
+                                        member.copy(avatarUrl = image)
+                                    } else member
+                                })
+                            }
+                        }
+                    }
+                }
                 runCatching { NativeGuildRepository.memberStatuses() }
                     .onSuccess { statuses = it.associate { row -> row.userId to row.status } }
                 runCatching { NativeGuildRepository.invitations() }
@@ -354,12 +434,12 @@ fun StudyGuildsScreen(
         }
     }
 
-    LaunchedEffect(userId) { refreshGuild() }
+    LaunchedEffect(userId, networkRevision) { refreshGuild() }
 
     LaunchedEffect(guild?.id, page) {
         if (guild != null && page == GuildPage.Home) {
             while (isActive) {
-                delay(10_000L)
+                delay(30_000L)
                 runCatching {
                     NativeGuildRepository.memberStatuses().also { rows ->
                         statuses = rows.associate { it.userId to it.status }
@@ -389,62 +469,83 @@ fun StudyGuildsScreen(
                 .onFailure { error = it.message ?: "Could not load studying members." }
             loading = false
             while (isActive) {
-                delay(5_000L)
+                delay(20_000L)
                 runCatching { refreshPublicTimers() }
             }
         }
     }
 
-    LaunchedEffect(guild?.id, page) {
+    LaunchedEffect(guild?.id, page, networkRevision) {
         val activeGuild = guild ?: return@LaunchedEffect
         val joinedHome = page == GuildPage.Home
         if (!joinedHome && page != GuildPage.Chat) return@LaunchedEffect
 
-        messages = emptyList()
-        messagesLoaded = false
-        hasOlderMessages = false
-
-        val channel = SupabaseClientProvider.client.realtime.channel("coolanas-guild-chat-" + activeGuild.id)
-        val insertFlow = channel.postgresChangeFlow<PostgresAction.Insert>(schema = "public") {
-            table = "coolanas_guild_messages"
-            filter = "guild_id=eq." + activeGuild.id
+        val activeMessageScope = "${activeGuild.id}:${page.name}"
+        if (messageScope != activeMessageScope) {
+            messageScope = activeMessageScope
+            messages = emptyList()
+            messagesLoaded = false
+            hasOlderMessages = false
         }
-        val observer = launch {
-            insertFlow.collect { action ->
-                val row = runCatching { action.decodeRecord<GuildMessageData>() }.getOrNull() ?: return@collect
-                if (row.guildId == activeGuild.id && messages.none { it.id == row.id }) {
-                    messages = mergeGuildMessageLists(messages, listOf(row))
+
+        var retryDelayMs = 1_000L
+        while (isActive) {
+            val channel = SupabaseClientProvider.client.realtime.channel(
+                "coolanas-guild-chat-" + activeGuild.id
+            )
+            val insertFlow = channel.postgresChangeFlow<PostgresAction.Insert>(schema = "public") {
+                table = "coolanas_guild_messages"
+                filter = "guild_id=eq." + activeGuild.id
+            }
+            val observer = launch {
+                insertFlow.collect { action ->
+                    val row = runCatching { action.decodeRecord<GuildMessageData>() }.getOrNull()
+                        ?: return@collect
+                    if (row.guildId == activeGuild.id && messages.none { it.id == row.id }) {
+                        val merged = mergeGuildMessageLists(messages, listOf(row))
+                        if (merged != messages) messages = merged
+                    }
                 }
             }
-        }
-        try {
-            channel.subscribe(blockUntilSubscribed = false)
-            val initial = if (joinedHome) {
-                NativeGuildRepository.latestMessages(activeGuild.id)
-            } else {
-                NativeGuildRepository.messages(activeGuild.id)
-            }
-            messages = mergeGuildMessageLists(messages, initial)
-            hasOlderMessages = joinedHome && initial.size == 50
-            messagesLoaded = true
-
-            while (isActive) {
-                delay(5_000L)
-                val latest = if (joinedHome) {
+            try {
+                channel.subscribe(blockUntilSubscribed = false)
+                val initial = if (joinedHome) {
                     NativeGuildRepository.latestMessages(activeGuild.id)
                 } else {
                     NativeGuildRepository.messages(activeGuild.id)
                 }
-                messages = mergeGuildMessageLists(messages, latest)
+                val mergedInitial = mergeGuildMessageLists(messages, initial)
+                if (mergedInitial != messages) messages = mergedInitial
+                hasOlderMessages = joinedHome && initial.size == 50
+                messagesLoaded = true
+                error = null
+                retryDelayMs = 1_000L
+
+                // Realtime is primary. This slower reconciliation is only a recovery path.
+                while (isActive) {
+                    delay(25_000L)
+                    val latest = if (joinedHome) {
+                        NativeGuildRepository.latestMessages(activeGuild.id)
+                    } else {
+                        NativeGuildRepository.messages(activeGuild.id)
+                    }
+                    val mergedLatest = mergeGuildMessageLists(messages, latest)
+                    if (mergedLatest != messages) messages = mergedLatest
+                    if (joinedHome && latest.size == 50) hasOlderMessages = true
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (exception: Exception) {
+                messagesLoaded = true
+                if (!isGuildTransientTransportError(exception.message)) {
+                    error = exception.message ?: "Guild chat could not refresh."
+                }
+                delay(retryDelayMs)
+                retryDelayMs = (retryDelayMs * 2L).coerceAtMost(30_000L)
+            } finally {
+                observer.cancel()
+                SupabaseClientProvider.client.realtime.removeChannel(channel)
             }
-        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            throw cancelled
-        } catch (exception: Exception) {
-            messagesLoaded = true
-            error = exception.message ?: "Guild chat could not refresh."
-        } finally {
-            observer.cancel()
-            SupabaseClientProvider.client.realtime.removeChannel(channel)
         }
     }
 
@@ -665,7 +766,7 @@ fun StudyGuildsScreen(
             .then(
                 if (joinedHomeLayout) {
                     Modifier.drawBehind {
-                        val spacing = 12.dp.toPx()
+                        val spacing = 8.dp.toPx()
                         val strokeWidth = 1.dp.toPx()
                         var x = 0f
                         while (x <= size.width) {
@@ -1441,6 +1542,70 @@ private fun GuildRoundAction(symbol: String, description: String, onClick: () ->
     }
 }
 
+private object GuildImageMemoryCache {
+    private val cache = LruCache<String, Bitmap>(8 * 1024) {
+        bitmap -> (bitmap.byteCount / 1024).coerceAtLeast(1)
+    }
+
+    fun get(key: String): Bitmap? = cache.get(key)
+    fun put(key: String, bitmap: Bitmap) { cache.put(key, bitmap) }
+}
+
+private suspend fun loadGuildImage(url: String?, maxDimensionPx: Int): Bitmap? {
+    if (url.isNullOrBlank()) return null
+    val cacheKey = "$maxDimensionPx:$url"
+    GuildImageMemoryCache.get(cacheKey)?.let { return it }
+    val loaded = withContext(Dispatchers.IO) {
+        var connection: HttpURLConnection? = null
+        try {
+            val parsed = URL(url)
+            if (!parsed.protocol.equals("https", ignoreCase = true)) return@withContext null
+            connection = parsed.openConnection() as? HttpURLConnection ?: return@withContext null
+            connection.connectTimeout = 4_000
+            connection.readTimeout = 4_000
+            connection.instanceFollowRedirects = true
+            connection.requestMethod = "GET"
+            connection.setRequestProperty("User-Agent", "CoolanasAndroid/0.3")
+            if (connection.responseCode !in 200..299) return@withContext null
+            val bytes = connection.inputStream.use { input ->
+                val output = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(4_096)
+                var total = 0
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    if (total > 5 * 1024 * 1024) return@withContext null
+                    output.write(buffer, 0, count)
+                }
+                output.toByteArray()
+            }
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withContext null
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / sample > maxDimensionPx * 2) {
+                sample *= 2
+            }
+            BitmapFactory.decodeByteArray(
+                bytes,
+                0,
+                bytes.size,
+                BitmapFactory.Options().apply {
+                    inSampleSize = sample
+                    inPreferredConfig = Bitmap.Config.RGB_565
+                }
+            )
+        } catch (_: Exception) {
+            null
+        } finally {
+            connection?.disconnect()
+        }
+    }
+    if (loaded != null) GuildImageMemoryCache.put(cacheKey, loaded)
+    return loaded
+}
+
 @Composable
 internal fun GuildAvatar(url: String?, label: String, size: Dp, accent: String? = null) {
     val background = accent?.takeIf { it.matches(Regex("^#[0-9a-fA-F]{6}$")) }
@@ -1448,47 +1613,36 @@ internal fun GuildAvatar(url: String?, label: String, size: Dp, accent: String? 
     Surface(Modifier.size(size), shape = CircleShape, color = background) {
         Box(contentAlignment = Alignment.Center) {
             if (!url.isNullOrBlank()) {
-                GuildRemoteImage(url, Modifier.fillMaxSize(), label, isCircle = true)
+                GuildRemoteImage(
+                    url, Modifier.fillMaxSize(), label,
+                    isCircle = true, maxDimensionPx = 256
+                )
             } else {
-                Text(label.trim().firstOrNull()?.uppercase() ?: "G", color = Color.White, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.38f).sp)
+                Text(
+                    label.trim().firstOrNull()?.uppercase() ?: "G",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = (size.value * 0.38f).sp
+                )
             }
         }
     }
 }
 
 @Composable
-internal fun GuildRemoteImage(url: String?, modifier: Modifier = Modifier, placeholder: String = "Image", isCircle: Boolean = false) {
-    var bitmap by remember(url) { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(url) {
-        bitmap = if (url.isNullOrBlank()) null else withContext(Dispatchers.IO) {
-            runCatching {
-                val parsed = URL(url)
-                require(parsed.protocol == "https")
-                val connection = parsed.openConnection() as? HttpURLConnection ?: return@runCatching null
-                connection.connectTimeout = 8_000
-                connection.readTimeout = 8_000
-                connection.instanceFollowRedirects = true
-                try {
-                    if (connection.responseCode !in 200..299) return@runCatching null
-                    val bytes = connection.inputStream.use { input ->
-                        val output = java.io.ByteArrayOutputStream()
-                        val buffer = ByteArray(8192)
-                        var total = 0
-                        while (true) {
-                            val count = input.read(buffer)
-                            if (count < 0) break
-                            total += count
-                            if (total > 8 * 1024 * 1024) return@runCatching null
-                            output.write(buffer, 0, count)
-                        }
-                        output.toByteArray()
-                    }
-                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                } finally {
-                    connection.disconnect()
-                }
-            }.getOrNull()
-        }
+internal fun GuildRemoteImage(
+    url: String?,
+    modifier: Modifier = Modifier,
+    placeholder: String = "Image",
+    isCircle: Boolean = false,
+    maxDimensionPx: Int = 640
+) {
+    val cacheKey = "$maxDimensionPx:$url"
+    var bitmap by remember(url, maxDimensionPx) {
+        mutableStateOf(if (url.isNullOrBlank()) null else GuildImageMemoryCache.get(cacheKey))
+    }
+    LaunchedEffect(url, maxDimensionPx) {
+        bitmap = loadGuildImage(url, maxDimensionPx)
     }
     if (bitmap != null) {
         Image(
@@ -1498,8 +1652,15 @@ internal fun GuildRemoteImage(url: String?, modifier: Modifier = Modifier, place
             contentScale = ContentScale.Crop
         )
     } else {
-        Box(modifier = modifier.background(Color(0xFFDCE7F6)), contentAlignment = Alignment.Center) {
-            Text(if (placeholder == "Image") "▧" else placeholder, color = GuildMuted, fontSize = 11.sp)
+        Box(
+            modifier = modifier.background(Color(0xFFDCE7F6)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                placeholder.trim().firstOrNull()?.uppercase() ?: "G",
+                color = GuildMuted,
+                fontSize = 11.sp
+            )
         }
     }
 }
