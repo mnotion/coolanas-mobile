@@ -39,6 +39,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -120,11 +121,15 @@ internal fun GuildJoinedHomeContent(
 
     // When a sender group is only partially visible at the top of the viewport,
     // repeat its identity once so the visible conversation remains understandable.
-    val firstVisibleMessageKey = listState.layoutInfo.visibleItemsInfo
-        .firstOrNull { visibleItem ->
-            messages.any { message -> message.id == visibleItem.key }
+    val firstVisibleMessageKey by remember(listState) {
+        derivedStateOf {
+            listState.layoutInfo.visibleItemsInfo
+                .firstOrNull { visibleItem ->
+                    latestMessages.any { message -> message.id == visibleItem.key }
+                }
+                ?.key
         }
-        ?.key
+    }
     val latestMessages by rememberUpdatedState(messages)
     val latestHasOlder by rememberUpdatedState(hasOlderMessages)
     val latestLoadingOlder by rememberUpdatedState(loadingOlder)
