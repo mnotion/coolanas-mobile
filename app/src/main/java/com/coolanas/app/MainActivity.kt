@@ -146,12 +146,18 @@ class MainActivity : ComponentActivity() {
                     color = MaterialTheme.colorScheme.background,
                 ) {
                     val userId = authenticatedUserId
+                    var fullscreenAuthStateInitialized by remember { mutableStateOf(false) }
+                    var lastFullscreenUserId by remember { mutableStateOf<String?>(null) }
                     SideEffect {
-                        val fullscreenFlag = WindowManager.LayoutParams.FLAG_FULLSCREEN
-                        if (userId != null) {
-                            window.setFlags(fullscreenFlag, fullscreenFlag)
-                        } else {
-                            window.clearFlags(fullscreenFlag)
+                        if (!fullscreenAuthStateInitialized || lastFullscreenUserId != userId) {
+                            fullscreenAuthStateInitialized = true
+                            lastFullscreenUserId = userId
+                            val fullscreenFlag = WindowManager.LayoutParams.FLAG_FULLSCREEN
+                            if (userId != null) {
+                                window.setFlags(fullscreenFlag, fullscreenFlag)
+                            } else {
+                                window.clearFlags(fullscreenFlag)
+                            }
                         }
                     }
                     if (userId != null) {
