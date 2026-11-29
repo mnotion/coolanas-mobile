@@ -4,6 +4,9 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.view.WindowManager
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -26,7 +29,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -244,7 +250,9 @@ fun StudyGuildsScreen(
     serverNowMillis: Long,
     onToggleTimer: () -> Unit,
     onResetTimer: () -> Unit,
-    onOpenTimer: () -> Unit
+    onOpenTimer: () -> Unit,
+    onStartTimerInGuild: () -> Unit,
+    onGuildMembershipChanged: (Boolean) -> Unit
 ) {
     val context = LocalContext.current
     val hostActivity = remember(context) { context.findHostActivity() }
@@ -288,6 +296,7 @@ fun StudyGuildsScreen(
         try {
             val loaded = NativeGuildRepository.currentGuild()
             guild = loaded
+            onGuildMembershipChanged(loaded != null)
             if (loaded != null) {
                 runCatching { NativeGuildRepository.memberStatuses() }
                     .onSuccess { statuses = it.associate { row -> row.userId to row.status } }
@@ -619,6 +628,18 @@ fun StudyGuildsScreen(
     val members = currentGuild?.members.orEmpty()
 
     val joinedHomeLayout = page == GuildPage.Home && currentGuild != null
+    val joinedHomeBottomReserve by animateDpAsState(
+        targetValue = if (joinedHomeLayout && !isImeVisible) 100.dp else 0.dp,
+        animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+        label = "guild-home-ime-bottom-reserve"
+    )
+    val joinedHomeDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val joinedHomeGridBackground = if (joinedHomeDark) Color(0xFF222222) else Color.White
+    val joinedHomeGridLine = if (joinedHomeDark) {
+        Color.White.copy(alpha = 0.035f)
+    } else {
+        Color(0xFF505050).copy(alpha = 0.045f)
+    }
 
     SideEffect {
         val fullscreen = WindowManager.LayoutParams.FLAG_FULLSCREEN
@@ -637,16 +658,46 @@ fun StudyGuildsScreen(
         }
     }
 
-    Box(Modifier.fillMaxSize().background(GuildBackground)) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(if (joinedHomeLayout) joinedHomeGridBackground else GuildBackground)
+            .then(
+                if (joinedHomeLayout) {
+                    Modifier.drawBehind {
+                        val spacing = 55.dp.toPx()
+                        val strokeWidth = 1.dp.toPx()
+                        var x = 0f
+                        while (x <= size.width) {
+                            drawLine(
+                                color = joinedHomeGridLine,
+                                start = Offset(x, 0f),
+                                end = Offset(x, size.height),
+                                strokeWidth = strokeWidth
+                            )
+                            x += spacing
+                        }
+                        var y = 0f
+                        while (y <= size.height) {
+                            drawLine(
+                                color = joinedHomeGridLine,
+                                start = Offset(0f, y),
+                                end = Offset(size.width, y),
+                                strokeWidth = strokeWidth
+                            )
+                            y += spacing
+                        }
+                    }
+                } else Modifier
+            )
+    ) {
         Column(
             Modifier.fillMaxSize().then(
                 if (joinedHomeLayout) {
                     Modifier
                         .windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top))
-                        .padding(
-                            top = 10.dp,
-                            bottom = if (isImeVisible) 0.dp else 100.dp
-                        )
+                        .imePadding()
+                        .padding(top = 10.dp, bottom = joinedHomeBottomReserve)
                 } else {
                     Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 100.dp)
                 }
@@ -673,7 +724,7 @@ fun StudyGuildsScreen(
                         onLoadOlder = ::loadOlderGuildMessages,
                         onInviteUsernameChange = { inviteUsername = it },
                         onInvite = ::inviteMember,
-                        onOpenTimer = onOpenTimer,
+                        onPlayTimer = onStartTimerInGuild,
                         onOpenBazaar = { page = GuildPage.Bazaar },
                         onOpenInvitations = { page = GuildPage.Invitations },
                         onOpenStudyingNow = { page = GuildPage.StudyingNow },
