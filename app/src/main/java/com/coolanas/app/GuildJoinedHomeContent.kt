@@ -371,7 +371,7 @@ private fun GuildMobileControlRow(
                 .height(36.dp)
                 .background(
                     Brush.verticalGradient(
-                        colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.58f))
+                        colors = listOf(Color.Black.copy(alpha = 0.58f), Color.Transparent)
                     )
                 )
         )
@@ -754,21 +754,28 @@ private fun formatGuildMobileTime(value: String): String = runCatching {
         .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault()))
 }.getOrDefault("")
 
-internal fun guildErrorForDisplay(value: String?): String? {
-    val message = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-    val lower = message.lowercase(Locale.ROOT)
-    val technicalTransportError = listOf(
+internal fun isGuildTransientTransportError(value: String?): Boolean {
+    val lower = value?.lowercase(Locale.ROOT).orEmpty()
+    if (lower.isBlank()) return false
+    return listOf(
         "http request",
         "response exception",
         "io.ktor",
         "status code",
         "request timeout",
         "failed to execute",
-        "connection refused"
+        "connection refused",
+        "unable to resolve host",
+        "no address associated with hostname",
+        "failed to connect",
+        "connection reset",
+        "network is unreachable",
+        "socket timeout",
+        "timed out"
     ).any(lower::contains)
-    return if (technicalTransportError) {
-        "Couldn't connect to the Guild. Check your connection and try again."
-    } else {
-        message
-    }
+}
+
+internal fun guildErrorForDisplay(value: String?): String? {
+    val message = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    return if (isGuildTransientTransportError(message)) null else message
 }
