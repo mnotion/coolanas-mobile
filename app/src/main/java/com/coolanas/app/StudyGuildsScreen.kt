@@ -665,7 +665,7 @@ fun StudyGuildsScreen(
             .then(
                 if (joinedHomeLayout) {
                     Modifier.drawBehind {
-                        val spacing = 25.dp.toPx()
+                        val spacing = 12.dp.toPx()
                         val strokeWidth = 1.dp.toPx()
                         var x = 0f
                         while (x <= size.width) {
