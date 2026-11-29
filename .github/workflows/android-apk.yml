@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: android-apk-${{ github.ref }}-${{ github.run_id }}
+  group: android-apk-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
