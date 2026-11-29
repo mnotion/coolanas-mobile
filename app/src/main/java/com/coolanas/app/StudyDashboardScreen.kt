@@ -301,11 +301,17 @@ fun StudyDashboardScreen(
         }
     }
 
-    // The database timestamp remains authoritative. This loop only animates the visible clock.
-    LaunchedEffect(userId) {
+    // Update the visible stopwatch once per second, only on pages that display it.
+    // The previous 250 ms ticker recomposed the entire dashboard four times per second,
+    // including Guilds and Messages where most of those updates were invisible.
+    LaunchedEffect(userId, activePage, timer.startedAtMs) {
+        now = System.currentTimeMillis()
+        if (timer.startedAtMs == null ||
+            (activePage != DashboardPage.Timer && activePage != DashboardPage.Guilds)
+        ) return@LaunchedEffect
         while (true) {
+            delay(1_000L)
             now = System.currentTimeMillis()
-            delay(250L)
         }
     }
 
@@ -596,6 +602,7 @@ fun StudyDashboardScreen(
                     userId = userId,
                     timer = timer,
                     serverNowMillis = now + serverClockOffsetMs,
+                    networkRevision = syncVersion,
                     onToggleTimer = { runStopwatchAction(if (timer.startedAtMs != null) "pause" else "start") },
                     onResetTimer = { runStopwatchAction("reset") },
                     onOpenTimer = { activePage = DashboardPage.Timer },
