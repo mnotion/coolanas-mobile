@@ -1,6 +1,7 @@
 package com.coolanas.app
 
 import kotlinx.serialization.SerialName
+import kotlinx.serialization.json.JsonNames
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -9,8 +10,8 @@ data class GuildMemberData(
     @SerialName("user_id") val userId: String = "",
     val username: String = "Member",
     val role: String? = null,
-    @SerialName("avatar_url") val avatarUrl: String? = null,
-    @SerialName("picture_url") val pictureUrl: String? = null,
+    @SerialName("avatar_url") @JsonNames("avatar", "profile_picture_url", "profile_picture", "photo_url", "google_avatar_url") val avatarUrl: String? = null,
+    @SerialName("picture_url") @JsonNames("picture", "profile_picture_url", "profile_picture", "photo_url") val pictureUrl: String? = null,
     @SerialName("google_avatar") val googleAvatar: String? = null
 ) {
     val stableId: String get() = id.ifBlank { userId }
