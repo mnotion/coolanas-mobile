@@ -118,6 +118,7 @@ internal fun GuildJoinedHomeContent(
     var loadingOlder by remember(guild.id) { mutableStateOf(false) }
 
     val listState = rememberLazyListState()
+    val latestMessages by rememberUpdatedState(messages)
 
     // When a sender group is only partially visible at the top of the viewport,
     // repeat its identity once so the visible conversation remains understandable.
@@ -130,7 +131,6 @@ internal fun GuildJoinedHomeContent(
                 ?.key
         }
     }
-    val latestMessages by rememberUpdatedState(messages)
     val latestHasOlder by rememberUpdatedState(hasOlderMessages)
     val latestLoadingOlder by rememberUpdatedState(loadingOlder)
     val latestLoadOlder by rememberUpdatedState(onLoadOlder)
