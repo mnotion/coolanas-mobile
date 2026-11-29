@@ -117,6 +117,14 @@ internal fun GuildJoinedHomeContent(
     var loadingOlder by remember(guild.id) { mutableStateOf(false) }
 
     val listState = rememberLazyListState()
+
+    // When a sender group is only partially visible at the top of the viewport,
+    // repeat its identity once so the visible conversation remains understandable.
+    val firstVisibleMessageKey = listState.layoutInfo.visibleItemsInfo
+        .firstOrNull { visibleItem ->
+            messages.any { message -> message.id == visibleItem.key }
+        }
+        ?.key
     val latestMessages by rememberUpdatedState(messages)
     val latestHasOlder by rememberUpdatedState(hasOlderMessages)
     val latestLoadingOlder by rememberUpdatedState(loadingOlder)
@@ -257,7 +265,8 @@ internal fun GuildJoinedHomeContent(
 
                 itemsIndexed(messages, key = { _, message -> message.id }) { index, message ->
                     val previous = messages.getOrNull(index - 1)
-                    val sameSender = previous?.senderId == message.senderId
+                    val startsVisibleViewport = message.id == firstVisibleMessageKey
+                    val sameSender = previous?.senderId == message.senderId && !startsVisibleViewport
                     val mine = message.senderId == currentUserId
                     val sender = members.firstOrNull { it.stableId == message.senderId }
 
@@ -653,8 +662,8 @@ private fun GuildMobileComposer(
             maxLines = 4,
             textStyle = TextStyle(
                 color = foreground,
-                fontSize = 13.sp,
-                lineHeight = 19.sp
+                fontSize = 15.sp,
+                lineHeight = 21.sp
             ),
             cursorBrush = SolidColor(GuildJoinedBlue),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
@@ -665,7 +674,7 @@ private fun GuildMobileComposer(
                     contentAlignment = Alignment.CenterStart
                 ) {
                     if (value.isEmpty()) {
-                        Text("Message the Guild…", color = muted, fontSize = 13.sp)
+                        Text("Message the Guild…", color = muted, fontSize = 15.sp)
                     }
                     innerTextField()
                 }
