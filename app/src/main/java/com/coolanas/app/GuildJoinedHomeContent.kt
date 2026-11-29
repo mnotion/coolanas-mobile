@@ -112,7 +112,7 @@ internal fun GuildJoinedHomeContent(
     val foreground = if (isDark) Color(0xFFF4F4F4) else Color(0xFF20242B)
     val muted = if (isDark) Color(0xFFB7BAC1) else Color(0xFF77849A)
     val outline = if (isDark) Color(0xFF4D5058) else Color(0xFFE0E7F2)
-    val incomingBubble = (if (isDark) Color(0xFF303238) else Color(0xFFF5F6F8)).copy(alpha = 0.76f)
+    val incomingBubble = (if (isDark) Color(0xFF303238) else Color(0xFFF5F6F8)).copy(alpha = 0.64f)
     val outgoingBubble = (if (isDark) Color(0xFF33445A) else Color(0xFFEAF1FB)).copy(alpha = 0.76f)
 
     var channelMenuExpanded by remember(guild.id) { mutableStateOf(false) }
@@ -207,7 +207,7 @@ internal fun GuildJoinedHomeContent(
                         drawContent()
                         if (size.height > 0f) {
                             val topFadeEnd = (30.dp.toPx() / size.height).coerceIn(0.02f, 0.20f)
-                            val bottomFadeStart = (1f - 58.dp.toPx() / size.height)
+                            val bottomFadeStart = (1f - 104.dp.toPx() / size.height)
                                 .coerceIn(topFadeEnd, 0.98f)
                             drawRect(
                                 brush = Brush.verticalGradient(
@@ -368,10 +368,10 @@ private fun GuildMobileControlRow(
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .height(24.dp)
+                .height(36.dp)
                 .background(
                     Brush.verticalGradient(
-                        colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.30f))
+                        colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.58f))
                     )
                 )
         )
@@ -659,6 +659,7 @@ private fun GuildMobileComposer(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .background(Color.Transparent)
             .padding(horizontal = 14.dp, vertical = 7.dp)
             .height(56.dp)
             .padding(start = 13.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
