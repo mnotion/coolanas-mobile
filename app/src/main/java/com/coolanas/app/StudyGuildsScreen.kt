@@ -330,7 +330,6 @@ fun StudyGuildsScreen(
     var activeTimerClockOffset by remember(userId) { mutableStateOf(0L) }
     var messages by remember(userId) { mutableStateOf<List<GuildMessageData>>(emptyList()) }
     var messageScope by remember(userId) { mutableStateOf<String?>(null) }
-    var memberAvatarOverrides by remember(userId) { mutableStateOf<Map<String, String>>(emptyMap()) }
     var messagesLoaded by remember(userId) { mutableStateOf(false) }
     var hasOlderMessages by remember(userId) { mutableStateOf(false) }
     var messageDraft by remember(userId) { mutableStateOf("") }
@@ -358,29 +357,23 @@ fun StudyGuildsScreen(
         error = null
         try {
             val loaded = NativeGuildRepository.currentGuild()
-            val visibleMembers = loaded?.members.orEmpty().map { member ->
-                val resolved = memberAvatarOverrides[member.stableId]
-                if (member.imageUrl.isNullOrBlank() && !resolved.isNullOrBlank()) {
-                    member.copy(avatarUrl = resolved)
-                } else {
-                    member
-                }
-            }
-            guild = loaded?.copy(members = visibleMembers)
+            val membersNeedingProfileImages = loaded?.members.orEmpty()
+                .filter { it.imageUrl.isNullOrBlank() }
+                .mapTo(mutableSetOf()) { it.stableId }
+            guild = loaded
             onGuildMembershipChanged(loaded != null)
             if (loaded != null) {
-                if (loaded.members.any { it.imageUrl.isNullOrBlank() }) {
+                if (membersNeedingProfileImages.isNotEmpty()) {
                     scope.launch {
                         val resolved = runCatching {
                             NativeGuildRepository.memberAvatarUrls(loaded.members)
                         }.getOrDefault(emptyMap())
                         if (resolved.isNotEmpty()) {
-                            memberAvatarOverrides = memberAvatarOverrides + resolved
                             val current = guild
                             if (current?.id == loaded.id) {
                                 guild = current.copy(members = current.members.map { member ->
                                     val image = resolved[member.stableId]
-                                    if (member.imageUrl.isNullOrBlank() && !image.isNullOrBlank()) {
+                                    if (member.stableId in membersNeedingProfileImages && !image.isNullOrBlank()) {
                                         member.copy(avatarUrl = image)
                                     } else member
                                 })
