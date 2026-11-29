@@ -1543,8 +1543,9 @@ private fun GuildRoundAction(symbol: String, description: String, onClick: () ->
 }
 
 private object GuildImageMemoryCache {
-    private val cache = LruCache<String, Bitmap>(8 * 1024) {
-        bitmap -> (bitmap.byteCount / 1024).coerceAtLeast(1)
+    private val cache = object : LruCache<String, Bitmap>(8 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int =
+            (value.byteCount / 1024).coerceAtLeast(1)
     }
 
     fun get(key: String): Bitmap? = cache.get(key)
@@ -1593,7 +1594,7 @@ private suspend fun loadGuildImage(url: String?, maxDimensionPx: Int): Bitmap? {
                 bytes.size,
                 BitmapFactory.Options().apply {
                     inSampleSize = sample
-                    inPreferredConfig = Bitmap.Config.RGB_565
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
                 }
             )
         } catch (_: Exception) {
