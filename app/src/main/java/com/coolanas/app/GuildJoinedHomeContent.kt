@@ -14,8 +14,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -49,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -58,6 +57,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -92,7 +94,7 @@ internal fun GuildJoinedHomeContent(
     onLoadOlder: suspend (String) -> Unit,
     onInviteUsernameChange: (String) -> Unit,
     onInvite: () -> Unit,
-    onOpenTimer: () -> Unit,
+    onPlayTimer: () -> Unit,
     onOpenBazaar: () -> Unit,
     onOpenInvitations: () -> Unit,
     onOpenStudyingNow: () -> Unit,
@@ -101,13 +103,10 @@ internal fun GuildJoinedHomeContent(
     onDisbandGuild: () -> Unit
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val screenBackground = if (isDark) Color(0xFF17191D) else Color(0xFFF3F6FD)
     val surface = if (isDark) Color(0xFF24262B) else Color(0xFFFFFFFF)
     val foreground = if (isDark) Color(0xFFF4F4F4) else Color(0xFF20242B)
     val muted = if (isDark) Color(0xFFB7BAC1) else Color(0xFF77849A)
     val outline = if (isDark) Color(0xFF4D5058) else Color(0xFFE0E7F2)
-    val messageBackground = if (isDark) Color(0xFF222222) else Color(0xFFFFFFFF)
-    val gridLine = if (isDark) Color.White.copy(alpha = 0.035f) else Color(0xFF505050).copy(alpha = 0.045f)
     val incomingBubble = if (isDark) Color(0xFF303238) else Color(0xFFF5F6F8)
     val outgoingBubble = if (isDark) Color(0xFF33445A) else Color(0xFFEAF1FB)
     val bubbleBorder = if (isDark) Color.White.copy(alpha = 0.12f) else Color(0xFF787878).copy(alpha = 0.16f)
@@ -168,19 +167,14 @@ internal fun GuildJoinedHomeContent(
         initialScrollDone = true
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(screenBackground)
-            .imePadding()
-    ) {
+    Column(modifier = Modifier.fillMaxSize()) {
         GuildMobileControlRow(
             elapsedMs = elapsedMs,
             surface = surface,
             foreground = foreground,
             muted = muted,
             outline = outline,
-            onOpenTimer = onOpenTimer,
+            onPlayTimer = onPlayTimer,
             channelMenuExpanded = channelMenuExpanded,
             onChannelMenuChange = { channelMenuExpanded = it },
             toolsMenuExpanded = toolsMenuExpanded,
@@ -199,31 +193,6 @@ internal fun GuildJoinedHomeContent(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .drawBehind {
-                    drawRect(messageBackground)
-                    val spacing = 55.dp.toPx()
-                    val strokeWidth = 1.dp.toPx()
-                    var x = 0f
-                    while (x <= size.width) {
-                        drawLine(
-                            color = gridLine,
-                            start = Offset(x, 0f),
-                            end = Offset(x, size.height),
-                            strokeWidth = strokeWidth
-                        )
-                        x += spacing
-                    }
-                    var y = 0f
-                    while (y <= size.height) {
-                        drawLine(
-                            color = gridLine,
-                            start = Offset(0f, y),
-                            end = Offset(size.width, y),
-                            strokeWidth = strokeWidth
-                        )
-                        y += spacing
-                    }
-                }
         ) {
             val bubbleMaxWidth = maxWidth * 0.82f
             LazyColumn(
@@ -306,7 +275,6 @@ internal fun GuildJoinedHomeContent(
             surface = surface,
             foreground = foreground,
             muted = muted,
-            outline = outline,
             onValueChange = onDraftChange,
             onSend = onSend
         )
@@ -353,7 +321,7 @@ private fun GuildMobileControlRow(
     foreground: Color,
     muted: Color,
     outline: Color,
-    onOpenTimer: () -> Unit,
+    onPlayTimer: () -> Unit,
     channelMenuExpanded: Boolean,
     onChannelMenuChange: (Boolean) -> Unit,
     toolsMenuExpanded: Boolean,
@@ -405,7 +373,7 @@ private fun GuildMobileControlRow(
                     .height(52.dp)
                     .widthIn(max = 210.dp)
                     .clip(RoundedCornerShape(999.dp))
-                    .clickable(onClick = onOpenTimer),
+                    .clickable(onClick = onPlayTimer),
                 shape = RoundedCornerShape(999.dp),
                 color = surface,
                 border = BorderStroke(1.dp, outline)
@@ -639,20 +607,35 @@ private fun GuildMobileComposer(
     surface: Color,
     foreground: Color,
     muted: Color,
-    outline: Color,
     onValueChange: (String) -> Unit,
     onSend: () -> Unit
 ) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(26.dp)
+    val enabled = value.isNotBlank() && !sending
+    val iconTint = if (enabled) GuildJoinedBlue else muted.copy(alpha = 0.72f)
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .padding(horizontal = 14.dp, vertical = 7.dp)
+            .height(56.dp)
             .clip(shape)
-            .background(surface)
-            .border(1.dp, outline, shape)
-            .padding(6.dp),
-        verticalAlignment = Alignment.Bottom,
+            .background(surface.copy(alpha = if (surface.luminance() < 0.5f) 0.88f else 0.90f))
+            .drawBehind {
+                val radius = CornerRadius(26.dp.toPx(), 26.dp.toPx())
+                drawRoundRect(
+                    color = Color.White.copy(alpha = if (surface.luminance() < 0.5f) 0.12f else 0.16f),
+                    cornerRadius = radius,
+                    style = Stroke(width = 3.dp.toPx())
+                )
+                drawRoundRect(
+                    color = Color.White.copy(alpha = if (surface.luminance() < 0.5f) 0.22f else 0.34f),
+                    cornerRadius = radius,
+                    style = Stroke(width = 1.dp.toPx())
+                )
+            }
+            .padding(start = 13.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         BasicTextField(
@@ -660,22 +643,32 @@ private fun GuildMobileComposer(
             onValueChange = onValueChange,
             modifier = Modifier
                 .weight(1f)
-                .heightIn(min = 38.dp, max = 120.dp)
-                .padding(horizontal = 7.dp),
+                .height(42.dp)
+                .padding(horizontal = 4.dp)
+                .onPreviewKeyEvent { event ->
+                    if (event.type == KeyEventType.KeyDown && event.key == Key.Enter) {
+                        if (enabled) onSend()
+                        true
+                    } else {
+                        false
+                    }
+                },
             enabled = !sending,
-            singleLine = false,
-            maxLines = 4,
+            singleLine = true,
+            maxLines = 1,
             textStyle = TextStyle(
                 color = foreground,
                 fontSize = 15.sp,
-                lineHeight = 21.sp
+                lineHeight = 20.sp
             ),
             cursorBrush = SolidColor(GuildJoinedBlue),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-            keyboardActions = KeyboardActions(onSend = { if (value.isNotBlank() && !sending) onSend() }),
+            keyboardActions = KeyboardActions(
+                onSend = { if (enabled) onSend() }
+            ),
             decorationBox = { innerTextField ->
                 Box(
-                    modifier = Modifier.fillMaxSize().padding(vertical = 9.dp),
+                    modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.CenterStart
                 ) {
                     if (value.isEmpty()) {
@@ -686,33 +679,28 @@ private fun GuildMobileComposer(
             }
         )
 
-        Surface(
-            modifier = Modifier
-                .size(38.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .clickable(enabled = value.isNotBlank() && !sending, onClick = onSend),
-            shape = RoundedCornerShape(10.dp),
-            color = if (value.isNotBlank() && !sending) GuildJoinedBlue else Color(0xFF9BAABD)
+        androidx.compose.foundation.Canvas(
+            Modifier
+                .size(27.dp)
+                .clip(CircleShape)
+                .clickable(enabled = enabled, onClick = onSend)
+                .semantics { contentDescription = "Send message" }
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                androidx.compose.foundation.Canvas(Modifier.size(19.dp)) {
-                    val path = Path().apply {
-                        moveTo(size.width * 0.08f, size.height * 0.46f)
-                        lineTo(size.width * 0.91f, size.height * 0.08f)
-                        lineTo(size.width * 0.59f, size.height * 0.92f)
-                        lineTo(size.width * 0.45f, size.height * 0.59f)
-                        close()
-                    }
-                    drawPath(path, Color.White)
-                    drawLine(
-                        Color.White,
-                        Offset(size.width * 0.45f, size.height * 0.59f),
-                        Offset(size.width * 0.91f, size.height * 0.08f),
-                        strokeWidth = 1.2.dp.toPx(),
-                        cap = StrokeCap.Round
-                    )
-                }
+            val path = Path().apply {
+                moveTo(size.width * 0.08f, size.height * 0.46f)
+                lineTo(size.width * 0.91f, size.height * 0.08f)
+                lineTo(size.width * 0.59f, size.height * 0.92f)
+                lineTo(size.width * 0.45f, size.height * 0.59f)
+                close()
             }
+            drawPath(path, iconTint)
+            drawLine(
+                iconTint,
+                Offset(size.width * 0.45f, size.height * 0.59f),
+                Offset(size.width * 0.91f, size.height * 0.08f),
+                strokeWidth = 1.2.dp.toPx(),
+                cap = StrokeCap.Round
+            )
         }
     }
 }
