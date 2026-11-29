@@ -18,6 +18,15 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+      - name: Record APK build run ID
+        run: |
+          printf 'run_id=%s\nrun_number=%s\nsource_sha=%s\n' \
+            "$GITHUB_RUN_ID" "$GITHUB_RUN_NUMBER" "$GITHUB_SHA" > .github/android-build-latest.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .github/android-build-latest.txt
+          git commit -m "Record APK build run ID [skip ci]" || true
+          git push || echo "Could not publish build run metadata; continuing with APK build."
       - name: Set up JDK 25
         uses: actions/setup-java@v4
         with:
