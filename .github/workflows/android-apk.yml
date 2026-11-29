@@ -45,7 +45,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          printf 'run_id=%s\\nartifact_id=%s\\nrun_number=%s\\nsource_sha=%s\\n' \
+          printf 'run_id=%s\nartifact_id=%s\nrun_number=%s\nsource_sha=%s\n' \
             "$GITHUB_RUN_ID" \
             "${{ steps.upload_apk.outputs.artifact-id }}" \
             "$GITHUB_RUN_NUMBER" \
