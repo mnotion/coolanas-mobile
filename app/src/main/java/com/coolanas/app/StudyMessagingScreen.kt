@@ -280,7 +280,7 @@ fun StudyMessagingScreen(userId: String) {
 
     LaunchedEffect(userId) {
         while (true) {
-            delay(5_000L)
+            delay(20_000L)
             runCatching { refreshUnreadCounts() }
         }
     }
@@ -376,7 +376,7 @@ fun StudyMessagingScreen(userId: String) {
         }
         try {
             while (true) {
-                delay(5_000L)
+                delay(20_000L)
                 val latest = withContext(Dispatchers.IO) {
                     SupabaseClientProvider.client.postgrest.from("coolanas_dm_messages").select {
                         filter { eq("conversation_id", activeConversation) }
@@ -385,7 +385,7 @@ fun StudyMessagingScreen(userId: String) {
                         limit(150)
                     }.decodeList<CoolanasDmRow>()
                 }
-                messages = latest
+                if (latest != messages) messages = latest
                 markConversationRead(activeConversation, userId)
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
