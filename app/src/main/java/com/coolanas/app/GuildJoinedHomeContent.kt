@@ -45,6 +45,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
@@ -679,6 +681,11 @@ private fun GuildMobileComposer(
     val enabled = value.isNotBlank() && !sending
     val iconTint = if (enabled) GuildJoinedBlue else muted.copy(alpha = 0.72f)
     val keyboardController = LocalSoftwareKeyboardController.current
+    val inputFocusRequester = remember { FocusRequester() }
+    val sendMessage = {
+        if (enabled) onSend()
+        keyboardController?.show()
+    }
 
     Row(
         modifier = Modifier
@@ -690,55 +697,61 @@ private fun GuildMobileComposer(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
+        Box(
             modifier = Modifier
                 .weight(1f)
                 .height(42.dp)
-                .padding(horizontal = 4.dp)
-                .onPreviewKeyEvent { event ->
-                    if (event.type == KeyEventType.KeyDown && event.key == Key.Enter) {
-                        if (enabled) onSend()
-                        keyboardController?.show()
-                        true
-                    } else {
-                        false
-                    }
-                },
-            singleLine = true,
-            maxLines = 1,
-            textStyle = TextStyle(
-                color = foreground,
-                fontSize = 15.sp,
-                lineHeight = 20.sp
-            ),
-            cursorBrush = SolidColor(GuildJoinedBlue),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-            keyboardActions = KeyboardActions(
-                onSend = {
-                    if (enabled) onSend()
+                .clickable {
+                    inputFocusRequester.requestFocus()
                     keyboardController?.show()
-                }
-            ),
-            decorationBox = { innerTextField ->
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.CenterStart
-                ) {
-                    if (value.isEmpty()) {
-                        Text("Message the Guild…", color = muted, fontSize = 15.sp)
+                },
+            contentAlignment = Alignment.CenterStart
+        ) {
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(42.dp)
+                    .padding(horizontal = 4.dp)
+                    .focusRequester(inputFocusRequester)
+                    .onPreviewKeyEvent { event ->
+                        if (event.type == KeyEventType.KeyDown && event.key == Key.Enter) {
+                            sendMessage()
+                            true
+                        } else {
+                            false
+                        }
+                    },
+                singleLine = true,
+                maxLines = 1,
+                textStyle = TextStyle(
+                    color = foreground,
+                    fontSize = 15.sp,
+                    lineHeight = 20.sp
+                ),
+                cursorBrush = SolidColor(GuildJoinedBlue),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { sendMessage() }),
+                decorationBox = { innerTextField ->
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        if (value.isEmpty()) {
+                            Text("Message the Guild…", color = muted, fontSize = 15.sp)
+                        }
+                        innerTextField()
                     }
-                    innerTextField()
                 }
-            }
-        )
+            )
+        }
 
         androidx.compose.foundation.Canvas(
             Modifier
                 .size(27.dp)
                 .clip(CircleShape)
-                .clickable(enabled = enabled, onClick = onSend)
+                .clickable(enabled = enabled, onClick = sendMessage)
                 .semantics { contentDescription = "Send message" }
         ) {
             val path = Path().apply {
