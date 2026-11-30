@@ -1051,14 +1051,14 @@ fun StudyDashboardScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .height(148.dp)
+                    .height(112.dp)
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
                                 Color.Transparent,
-                                Color(0xFF080808).copy(alpha = 0.28f),
-                                Color(0xFF080808).copy(alpha = 0.56f),
-                                Color(0xFF080808).copy(alpha = 0.72f)
+                                Color(0xFF080808).copy(alpha = 0.10f),
+                                Color(0xFF080808).copy(alpha = 0.24f),
+                                Color(0xFF080808).copy(alpha = 0.42f)
                             )
                         )
                     )
