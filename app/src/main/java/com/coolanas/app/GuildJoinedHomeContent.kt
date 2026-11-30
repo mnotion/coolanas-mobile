@@ -682,9 +682,10 @@ private fun GuildMobileComposer(
     val iconTint = if (enabled) GuildJoinedBlue else muted.copy(alpha = 0.72f)
     val keyboardController = LocalSoftwareKeyboardController.current
     val inputFocusRequester = remember { FocusRequester() }
-    val sendMessage = {
+    val sendMessage: () -> Unit = {
         if (enabled) onSend()
         keyboardController?.show()
+        Unit
     }
 
     Row(
