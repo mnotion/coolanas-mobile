@@ -804,19 +804,6 @@ fun StudyGuildsScreen(
                 } else Modifier
             )
     ) {
-        if (joinedHomeLayout) {
-            Box(
-                Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .height(150.dp)
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(Color.Black.copy(alpha = 0.24f), Color.Transparent)
-                        )
-                    )
-            )
-        }
         Column(
             Modifier.fillMaxSize().then(
                 if (joinedHomeLayout) {
