@@ -445,7 +445,11 @@ private fun GuildMobileControlRow(
             }
             DropdownMenu(
                 expanded = channelMenuExpanded,
-                onDismissRequest = { onChannelMenuChange(false) }
+                onDismissRequest = { onChannelMenuChange(false) },
+                modifier = Modifier.coolanasLiquidGlass(
+                    shape = RoundedCornerShape(18.dp),
+                    opacityMultiplier = 1.08f
+                )
             ) {
                 DropdownMenuItem(
                     text = { Text("# general", fontWeight = FontWeight.SemiBold) },
@@ -495,7 +499,11 @@ private fun GuildMobileControlRow(
             }
             DropdownMenu(
                 expanded = toolsMenuExpanded,
-                onDismissRequest = { onToolsMenuChange(false) }
+                onDismissRequest = { onToolsMenuChange(false) },
+                modifier = Modifier.coolanasLiquidGlass(
+                    shape = RoundedCornerShape(18.dp),
+                    opacityMultiplier = 1.08f
+                )
             ) {
                 DropdownMenuItem(
                     text = { Text("Guild Bazaar") },

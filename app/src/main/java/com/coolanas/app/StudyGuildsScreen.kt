@@ -81,7 +81,12 @@ import java.util.UUID
 import kotlin.math.max
 
 private val GuildBlue = Color(0xFF2879DF)
-private val GuildBlueSoft = Color(0xFFE1EDFF)
+private val GuildBlueSoft: Color
+    @Composable get() = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) {
+        Color(0xFF294362)
+    } else {
+        Color(0xFFE1EDFF)
+    }
 private val GuildBackground: Color
     @Composable get() = MaterialTheme.colorScheme.background
 private val GuildSurface: Color
