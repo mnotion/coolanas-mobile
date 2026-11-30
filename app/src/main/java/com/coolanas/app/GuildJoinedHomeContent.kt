@@ -3,6 +3,7 @@ package com.coolanas.app
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -720,10 +721,10 @@ private fun GuildMobileComposer(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color.Transparent)
             .padding(horizontal = 14.dp, vertical = 7.dp)
-            .height(56.dp)
-            .padding(start = 13.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
+            .height(54.dp)
+            .coolanasLiquidGlass(shape = RoundedCornerShape(28.dp), opacityMultiplier = 0.96f)
+            .padding(start = 14.dp, end = 10.dp, top = 5.dp, bottom = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -775,8 +776,15 @@ private fun GuildMobileComposer(
 
         androidx.compose.foundation.Canvas(
             Modifier
-                .size(27.dp)
-                .coolanasGlassClickable(shape = CircleShape, enabled = enabled, opacityMultiplier = 0.9f, onClick = sendMessage)
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(if (enabled) GuildJoinedBlue.copy(alpha = 0.16f) else muted.copy(alpha = 0.10f))
+                .clickable(
+                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                    indication = null,
+                    enabled = enabled,
+                    onClick = sendMessage
+                )
                 .semantics { contentDescription = "Send message" }
         ) {
             val path = Path().apply {

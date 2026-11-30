@@ -597,7 +597,7 @@ private fun CalendarGrid(
             Row(Modifier.fillMaxWidth()) {
                 weekDates.forEachIndexed { column, date ->
                     if (date == null || date > today) {
-                        Spacer(Modifier.weight(1f).height(58.dp))
+                        Spacer(Modifier.weight(1f).height(48.dp))
                     } else {
                         val amount = snapshot.daily[date.toString()] ?: 0L
                         val selected = date == selectedDate
@@ -627,7 +627,7 @@ private fun CalendarGrid(
                         Column(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(58.dp)
+                                .height(48.dp)
                                 .graphicsLayer {
                                     scaleX = cellScale
                                     scaleY = cellScale
@@ -636,20 +636,20 @@ private fun CalendarGrid(
                                 .clip(RoundedCornerShape(11.dp))
                                 .background(if (selected) Color(0xFFDCE9FF) else background)
                                 .coolanasGlassClickable(shape = RoundedCornerShape(14.dp), onClick = { onDateSelected(date) })
-                                .padding(top = 7.dp),
+                                .padding(top = 5.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
                                 date.dayOfMonth.toString(),
                                 color = if (selected) Color(0xFF246CCB) else MaterialTheme.colorScheme.onSurface,
-                                fontSize = 13.sp,
+                                fontSize = 12.sp,
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                             )
                             if (amount >= 60_000L) {
                                 Text(
                                     formatHhMm(amount),
                                     color = if (selected) Color(0xFF315F9B) else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontSize = 8.sp,
+                                    fontSize = 7.sp,
                                     maxLines = 1
                                 )
                             }
@@ -817,7 +817,7 @@ private fun AnalyticsCard(content: @Composable ColumnScope.() -> Unit) {
             .coolanasLiquidGlass(shape = RoundedCornerShape(20.dp), opacityMultiplier = 1.08f),
         shape = RoundedCornerShape(20.dp),
         color = Color.Transparent,
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.38f)),
+        border = androidx.compose.foundation.BorderStroke(0.7.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.20f)),
         tonalElevation = 0.dp
     ) {
         Column(

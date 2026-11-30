@@ -63,9 +63,9 @@ import com.kyant.backdrop.shadow.Shadow
 data class CoolanasGlassSettings(
     val enabled: Boolean = true,
     val blurDp: Float = 8f,
-    val refractionHeightDp: Float = 18f,
-    val refractionAmountDp: Float = 38f,
-    val surfaceOpacity: Float = 0.14f,
+    val refractionHeightDp: Float = 22f,
+    val refractionAmountDp: Float = 42f,
+    val surfaceOpacity: Float = 0.11f,
     val chromaticDispersion: Boolean = true,
     val pressResponse: Boolean = true,
     val animationIntensity: Float = 1f,
@@ -80,9 +80,9 @@ data class CoolanasGlassSettings(
             return CoolanasGlassSettings(
                 enabled = p.getBoolean("enabled", true),
                 blurDp = p.getFloat("blur", 8f).coerceIn(0f, 24f),
-                refractionHeightDp = p.getFloat("height", 18f).coerceIn(0f, 30f),
-                refractionAmountDp = p.getFloat("amount", 38f).coerceIn(0f, 48f),
-                surfaceOpacity = p.getFloat("opacity", 0.14f).coerceIn(0.04f, 0.5f),
+                refractionHeightDp = p.getFloat("height", 22f).coerceIn(0f, 30f),
+                refractionAmountDp = p.getFloat("amount", 42f).coerceIn(0f, 48f),
+                surfaceOpacity = p.getFloat("opacity", 0.11f).coerceIn(0.04f, 0.5f),
                 chromaticDispersion = p.getBoolean("dispersion", true),
                 pressResponse = p.getBoolean("press", true),
                 animationIntensity = p.getFloat("animation_intensity", 1f).coerceIn(0.25f, 1.5f),
@@ -185,8 +185,8 @@ fun Modifier.coolanasLiquidGlass(
                     // Small controls retain optical displacement but skip the more expensive
                     // blur, vibrancy and per-channel dispersion passes used by larger panels.
                     lens(
-                        (settings.refractionHeightDp * 0.72f * renderScale).dp.toPx(),
-                        (settings.refractionAmountDp * 0.72f * renderScale).dp.toPx(),
+                        (settings.refractionHeightDp * 0.88f * renderScale).dp.toPx(),
+                        (settings.refractionAmountDp * 0.88f * renderScale).dp.toPx(),
                         depthEffect = true,
                         chromaticAberration = false
                     )
@@ -195,13 +195,13 @@ fun Modifier.coolanasLiquidGlass(
         },
         highlight = {
             Highlight.Default.copy(
-                alpha = if (profile == CoolanasGlassProfile.Panel) 0.82f else 0.62f
+                alpha = if (profile == CoolanasGlassProfile.Panel) 0.48f else 0.34f
             )
         },
         shadow = {
             Shadow(
-                radius = if (profile == CoolanasGlassProfile.Panel) 14.dp else 7.dp,
-                color = Color.Black.copy(alpha = if (dark) 0.24f else 0.13f)
+                radius = if (profile == CoolanasGlassProfile.Panel) 9.dp else 4.dp,
+                color = Color.Black.copy(alpha = if (dark) 0.17f else 0.08f)
             )
         },
         onDrawSurface = {
@@ -209,7 +209,7 @@ fun Modifier.coolanasLiquidGlass(
         },
         onDrawFront = {
             drawRect(
-                color = Color.White.copy(alpha = 0.13f * opacityMultiplier),
+                color = Color.White.copy(alpha = 0.075f * opacityMultiplier),
                 size = size,
                 style = Stroke(width = 0.8.dp.toPx())
             )

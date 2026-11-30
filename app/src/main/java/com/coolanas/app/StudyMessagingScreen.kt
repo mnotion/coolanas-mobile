@@ -723,9 +723,13 @@ fun StudyMessagingScreen(userId: String) {
                     }
                 }
             } else {
-                LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     items(friends.filter { it.username.contains(search, ignoreCase = true) }, key = { it.friendId }) { friend ->
-                        Row(Modifier.fillMaxWidth().coolanasGlassClickable(shape = RoundedCornerShape(14.dp), opacityMultiplier = 0.62f) {
+                        Row(Modifier.fillMaxWidth().coolanasGlassClickable(shape = RoundedCornerShape(16.dp), opacityMultiplier = 0.48f) {
                             scope.launch {
                                 selectedFriend = friend
                                 conversationId = null
@@ -744,8 +748,8 @@ fun StudyMessagingScreen(userId: String) {
                                     error = exception.message ?: "Could not open this conversation."
                                 } finally { conversationOpening = false }
                             }
-                        }.padding(vertical = 8.dp, horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Surface(Modifier.size(48.dp), shape = CircleShape, color = MessagingPalette.avatar) {
+                        }.padding(vertical = 10.dp, horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                            Surface(Modifier.size(44.dp), shape = CircleShape, color = MessagingPalette.avatar) {
                                 val avatar = friendAvatars[friend.friendId]
                                 if (avatar != null) {
                                     Image(bitmap = avatar.asImageBitmap(), contentDescription = "${friend.username} profile picture", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(CircleShape))
@@ -754,15 +758,14 @@ fun StudyMessagingScreen(userId: String) {
                                 }
                             }
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(friend.username, color = MessagingPalette.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                                Text("Open conversation", color = MessagingPalette.secondary, fontSize = 12.sp)
+                                Text(friend.username, color = MessagingPalette.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Open conversation", color = MessagingPalette.secondary, fontSize = 11.sp)
                             }
                             val unread = unreadCounts[friend.friendId] ?: 0
                             if (unread > 0) Surface(shape = CircleShape, color = Color(0xFF347FDF)) {
                                 Text(if (unread > 9) "9+" else unread.toString(), Modifier.padding(horizontal = 6.dp, vertical = 3.dp), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                             }
                         }
-                        androidx.compose.material3.HorizontalDivider(color = MessagingPalette.divider)
                     }
                 }
             }

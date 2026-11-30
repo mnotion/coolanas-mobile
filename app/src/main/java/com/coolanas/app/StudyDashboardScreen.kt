@@ -38,6 +38,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,8 +60,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -670,87 +669,31 @@ fun StudyDashboardScreen(
                 scaleOut(targetScale = 0.86f, animationSpec = tween(320, easing = FastOutSlowInEasing)) +
                 slideOutVertically(targetOffsetY = { -12 }, animationSpec = tween(320, easing = FastOutSlowInEasing))
         ) {
-            Box {
-                Surface(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .shadow(5.dp, CircleShape)
-                        .coolanasGlassClickable(shape = CircleShape) { accountMenuOpen = true },
-                    shape = CircleShape,
-                    color = if (darkMode) Color(0xFF303238) else Color(0xFFEEEEEE),
-                    border = androidx.compose.foundation.BorderStroke(
-                        1.dp,
-                        if (darkMode) Color(0xFF555861) else Color(0xFFD5D5D5)
+            Surface(
+                modifier = Modifier
+                    .size(44.dp)
+                    .shadow(5.dp, CircleShape)
+                    .coolanasGlassClickable(shape = CircleShape) { accountMenuOpen = true },
+                shape = CircleShape,
+                color = if (darkMode) Color(0xFF303238) else Color(0xFFEEEEEE),
+                border = androidx.compose.foundation.BorderStroke(
+                    1.dp,
+                    if (darkMode) Color(0xFF555861) else Color(0xFFD5D5D5)
+                )
+            ) {
+                if (avatar != null) {
+                    androidx.compose.foundation.Image(
+                        bitmap = avatar!!.asImageBitmap(),
+                        contentDescription = "Account menu",
+                        modifier = Modifier.fillMaxSize().clip(CircleShape)
                     )
-                ) {
-                    if (avatar != null) {
-                        androidx.compose.foundation.Image(
-                            bitmap = avatar!!.asImageBitmap(),
-                            contentDescription = "Account menu",
-                            modifier = Modifier.fillMaxSize().clip(CircleShape)
-                        )
-                    } else {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                text = accountProfile.name.trim().firstOrNull()?.uppercase() ?: "?",
-                                color = mainText,
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
-                }
-                DropdownMenu(
-                    expanded = accountMenuOpen,
-                    onDismissRequest = { accountMenuOpen = false },
-                    modifier = Modifier.coolanasLiquidGlass(shape = RoundedCornerShape(18.dp), opacityMultiplier = 1.10f)
-                ) {
-                    Column(
-                        modifier = Modifier.width(254.dp).padding(horizontal = 14.dp, vertical = 10.dp)
-                    ) {
+                } else {
+                    Box(contentAlignment = Alignment.Center) {
                         Text(
-                            accountProfile.name,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 15.sp
-                        )
-                        if (accountProfile.email.isNotBlank()) {
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                accountProfile.email,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 12.sp
-                            )
-                        }
-                        Spacer(Modifier.height(12.dp))
-                        Surface(
-                            modifier = Modifier.fillMaxWidth().height(1.dp),
-                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
-                        ) {}
-                        Spacer(Modifier.height(10.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth()
-                                .coolanasGlassClickable(shape = RoundedCornerShape(12.dp), opacityMultiplier = 1.12f) {
-                                    accountMenuOpen = false
-                                    activePage = DashboardPage.GlassSettings
-                                }
-                                .padding(horizontal = 10.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Text("◇", color = MaterialTheme.colorScheme.primary, fontSize = 20.sp)
-                            Column {
-                                Text("Liquid Glass settings", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                Text("Refraction, blur and motion", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
-                            }
-                        }
-                        Text(
-                            "Sign out",
-                            modifier = Modifier.fillMaxWidth().coolanasGlassClickable(shape = CircleShape) {
-                                accountMenuOpen = false
-                                onSignOut()
-                            }.padding(horizontal = 10.dp, vertical = 10.dp),
-                            color = MaterialTheme.colorScheme.error
+                            text = accountProfile.name.trim().firstOrNull()?.uppercase() ?: "?",
+                            color = mainText,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                 }
@@ -1168,71 +1111,59 @@ private fun CoolanasBottomNavigation(
     onSelect: (DashboardPage) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val items = listOf(
+        Triple(DashboardPage.Timer, "Timer", "◷"),
+        Triple(DashboardPage.Analytics, "Analytics", "▥"),
+        Triple(DashboardPage.Messages, "Messages", "✉"),
+        Triple(DashboardPage.Guilds, "Guilds", "♧")
+    )
     Surface(
         modifier = modifier
             .fillMaxWidth(0.88f)
             .widthIn(max = 380.dp)
-            .height(if (activePage == DashboardPage.Guilds) 68.dp else 62.dp)
-            .coolanasLiquidGlass(shape = RoundedCornerShape(32.dp), opacityMultiplier = 1.22f),
-        shape = RoundedCornerShape(32.dp),
+            .height(64.dp)
+            .coolanasLiquidGlass(shape = RoundedCornerShape(30.dp), opacityMultiplier = 0.98f),
+        shape = RoundedCornerShape(30.dp),
         color = Color.Transparent,
         border = androidx.compose.foundation.BorderStroke(
-            1.dp,
-            Color.White.copy(alpha = if (activePage == DashboardPage.Timer) 0.24f else 0.48f)
+            0.8.dp, Color.White.copy(alpha = 0.28f)
         ),
         tonalElevation = 0.dp,
-        shadowElevation = 0.dp
+        shadowElevation = 2.dp
     ) {
         Row(
-            modifier = Modifier.fillMaxSize().padding(5.dp),
+            modifier = Modifier.fillMaxSize().padding(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            listOf(
-                Triple(DashboardPage.Timer, "Timer", "◷"),
-                Triple(DashboardPage.Analytics, "Analytics", "▥"),
-                Triple(DashboardPage.Messages, "Messages", "✉"),
-                Triple(DashboardPage.Guilds, "Guilds", "♧")
-            ).forEach { (page, label, symbol) ->
+            items.forEach { (page, label, symbol) ->
                 val selected = activePage == page
-                val selectionColour by animateColorAsState(
-                    targetValue = if (selected) { if (activePage != DashboardPage.Timer) Color(0xFFDCE9FF) else Color(0xFF514568) } else Color.Transparent,
-                    animationSpec = tween(480, easing = FastOutSlowInEasing),
-                    label = "navigation-selection-$label"
-                )
-                val selectionScale by animateFloatAsState(
-                    targetValue = if (selected) 1f else 0.965f,
-                    animationSpec = tween(480, easing = FastOutSlowInEasing),
-                    label = "navigation-scale-$label"
-                )
+                val iconTint = if (selected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.88f)
+                }
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxSize()
-                        .graphicsLayer {
-                            scaleX = selectionScale
-                            scaleY = selectionScale
-                        }
-                        .background(selectionColour.copy(alpha = if (selected) 0.16f else 0f), RoundedCornerShape(25.dp))
-                        .coolanasGlassClickable(
-                            shape = RoundedCornerShape(25.dp),
-                            opacityMultiplier = if (selected) 1.22f else 0.42f,
-                            onClick = { onSelect(page) }
-                        ),
+                        .clip(RoundedCornerShape(25.dp))
+                        .background(
+                            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                            else Color.Transparent
+                        )
+                        .clickable { onSelect(page) },
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
-                    val iconTint = if (activePage != DashboardPage.Timer) {
-                        if (selected) Color(0xFF246CCB) else Color(0xFF7B879B)
-                    } else if (selected) Color(0xFFF0E8FF) else Color(0xFFB8BBC4)
                     when (page) {
                         DashboardPage.Messages -> MessagingNavigationGlyph(iconTint)
                         DashboardPage.Guilds -> GuildNavigationGlyph(iconTint)
-                        else -> Text(symbol, color = iconTint, fontSize = 17.sp)
+                        else -> Text(symbol, color = iconTint, fontSize = 18.sp)
                     }
                     Text(
                         label,
                         color = iconTint,
-                        fontSize = if (activePage == DashboardPage.Guilds) 11.sp else 10.sp,
+                        fontSize = 10.sp,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                     )
                 }
@@ -1240,7 +1171,6 @@ private fun CoolanasBottomNavigation(
         }
     }
 }
-
 
 @Composable
 private fun GuildNavigationGlyph(tint: Color) {
