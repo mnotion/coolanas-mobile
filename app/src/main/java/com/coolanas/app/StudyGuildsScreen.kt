@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.asImageBitmap
@@ -746,7 +747,7 @@ fun StudyGuildsScreen(
         label = "guild-home-ime-bottom-reserve"
     )
     val joinedHomeDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val joinedHomeGridBackground = if (joinedHomeDark) Color(0xFF222222) else Color.White
+    val joinedHomeGridBackground = if (joinedHomeDark) Color(0xFF222222) else Color(0xFFF0F0F0)
     val joinedHomeGridLine = if (joinedHomeDark) {
         Color.White.copy(alpha = 0.07f)
     } else {
@@ -803,6 +804,19 @@ fun StudyGuildsScreen(
                 } else Modifier
             )
     ) {
+        if (joinedHomeLayout) {
+            Box(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(240.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color.Black.copy(alpha = 0.58f), Color.Transparent)
+                        )
+                    )
+            )
+        }
         Column(
             Modifier.fillMaxSize().then(
                 if (joinedHomeLayout) {
