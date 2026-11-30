@@ -2,6 +2,8 @@ package com.coolanas.app
 
 import android.content.Context
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -60,12 +62,15 @@ import com.kyant.backdrop.shadow.Shadow
 @Immutable
 data class CoolanasGlassSettings(
     val enabled: Boolean = true,
-    val blurDp: Float = 8f,
-    val refractionHeightDp: Float = 12f,
-    val refractionAmountDp: Float = 22f,
-    val surfaceOpacity: Float = 0.18f,
+    val blurDp: Float = 14f,
+    val refractionHeightDp: Float = 18f,
+    val refractionAmountDp: Float = 38f,
+    val surfaceOpacity: Float = 0.14f,
     val chromaticDispersion: Boolean = true,
-    val pressResponse: Boolean = true
+    val pressResponse: Boolean = true,
+    val animationIntensity: Float = 1f,
+    val reducedMotion: Boolean = false,
+    val performanceMode: Boolean = false
 ) {
     companion object {
         private const val PREFS = "coolanas_liquid_glass"
@@ -74,12 +79,15 @@ data class CoolanasGlassSettings(
             val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             return CoolanasGlassSettings(
                 enabled = p.getBoolean("enabled", true),
-                blurDp = p.getFloat("blur", 8f).coerceIn(0f, 24f),
-                refractionHeightDp = p.getFloat("height", 12f).coerceIn(0f, 30f),
-                refractionAmountDp = p.getFloat("amount", 22f).coerceIn(0f, 48f),
-                surfaceOpacity = p.getFloat("opacity", 0.18f).coerceIn(0.04f, 0.5f),
+                blurDp = p.getFloat("blur", 14f).coerceIn(0f, 24f),
+                refractionHeightDp = p.getFloat("height", 18f).coerceIn(0f, 30f),
+                refractionAmountDp = p.getFloat("amount", 38f).coerceIn(0f, 48f),
+                surfaceOpacity = p.getFloat("opacity", 0.14f).coerceIn(0.04f, 0.5f),
                 chromaticDispersion = p.getBoolean("dispersion", true),
-                pressResponse = p.getBoolean("press", true)
+                pressResponse = p.getBoolean("press", true),
+                animationIntensity = p.getFloat("animation_intensity", 1f).coerceIn(0.25f, 1.5f),
+                reducedMotion = p.getBoolean("reduced_motion", false),
+                performanceMode = p.getBoolean("performance_mode", false)
             )
         }
     }
@@ -93,6 +101,9 @@ data class CoolanasGlassSettings(
             .putFloat("opacity", surfaceOpacity)
             .putBoolean("dispersion", chromaticDispersion)
             .putBoolean("press", pressResponse)
+            .putFloat("animation_intensity", animationIntensity)
+            .putBoolean("reduced_motion", reducedMotion)
+            .putBoolean("performance_mode", performanceMode)
             .apply()
     }
 }
@@ -150,13 +161,14 @@ fun Modifier.coolanasLiquidGlass(
         backdrop = backdrop,
         shape = { shape },
         effects = {
+            val renderScale = if (settings.performanceMode) 0.62f else 1f
             vibrancy()
-            blur(settings.blurDp.dp.toPx())
+            blur((settings.blurDp * renderScale).dp.toPx())
             lens(
-                settings.refractionHeightDp.dp.toPx(),
-                settings.refractionAmountDp.dp.toPx(),
+                (settings.refractionHeightDp * renderScale).dp.toPx(),
+                (settings.refractionAmountDp * renderScale).dp.toPx(),
                 depthEffect = true,
-                chromaticAberration = settings.chromaticDispersion
+                chromaticAberration = settings.chromaticDispersion && !settings.performanceMode
             )
         },
         highlight = { Highlight.Default.copy(alpha = 0.82f) },
@@ -191,13 +203,19 @@ fun Modifier.coolanasGlassClickable(
     val settings = LocalCoolanasGlassSettings.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed && settings.pressResponse) 0.965f else 1f,
-        animationSpec = tween(durationMillis = 150),
-        label = "coolanas-glass-press"
+    val intensity = settings.animationIntensity.coerceIn(0.25f, 1.5f)
+    val squashX by animateFloatAsState(
+        targetValue = if (pressed && settings.pressResponse && !settings.reducedMotion) 1f - 0.055f * intensity else 1f,
+        animationSpec = spring(dampingRatio = 0.52f, stiffness = Spring.StiffnessMediumLow),
+        label = "coolanas-glass-squash-x"
+    )
+    val stretchY by animateFloatAsState(
+        targetValue = if (pressed && settings.pressResponse && !settings.reducedMotion) 1f + 0.026f * intensity else 1f,
+        animationSpec = spring(dampingRatio = 0.58f, stiffness = Spring.StiffnessMediumLow),
+        label = "coolanas-glass-stretch-y"
     )
     return this
-        .graphicsLayer { scaleX = scale; scaleY = scale }
+        .graphicsLayer { scaleX = squashX; scaleY = stretchY }
         .coolanasLiquidGlass(shape = shape, tint = tint, opacityMultiplier = opacityMultiplier)
         .clip(shape)
         .clickable(
@@ -208,7 +226,6 @@ fun Modifier.coolanasGlassClickable(
             onClick = onClick
         )
 }
-
 @Composable
 fun CoolanasGlassButton(
     onClick: () -> Unit,
@@ -218,28 +235,16 @@ fun CoolanasGlassButton(
     contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 9.dp),
     content: @Composable RowScope.() -> Unit
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val settings = LocalCoolanasGlassSettings.current
-    val scale by animateFloatAsState(
-        if (pressed && settings.pressResponse) 0.97f else 1f,
-        tween(150),
-        label = "coolanas-glass-button-press"
-    )
     Row(
         modifier = modifier
             .height(48.dp)
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .coolanasLiquidGlass(shape)
-            .clip(shape)
-            .clickable(interactionSource = interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+            .coolanasGlassClickable(shape = shape, enabled = enabled, onClick = onClick)
             .padding(contentPadding),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
         content = content
     )
 }
-
 @Composable
 fun CoolanasGlassOutlinedButton(
     onClick: () -> Unit,
@@ -252,17 +257,14 @@ fun CoolanasGlassOutlinedButton(
     Row(
         modifier = modifier
             .height(48.dp)
-            .coolanasLiquidGlass(shape, opacityMultiplier = 0.62f)
-            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), shape)
-            .clip(shape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .coolanasGlassClickable(shape = shape, enabled = enabled, opacityMultiplier = 0.78f, onClick = onClick)
+            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.40f), shape)
             .padding(contentPadding),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
         content = content
     )
 }
-
 @Composable
 fun CoolanasGlassTextButton(
     onClick: () -> Unit,
@@ -273,16 +275,13 @@ fun CoolanasGlassTextButton(
     Row(
         modifier = modifier
             .height(40.dp)
-            .coolanasLiquidGlass(RoundedCornerShape(13.dp), opacityMultiplier = 0.42f)
-            .clip(RoundedCornerShape(13.dp))
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .coolanasGlassClickable(shape = RoundedCornerShape(13.dp), enabled = enabled, opacityMultiplier = 0.58f, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 7.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
         content = content
     )
 }
-
 @Composable
 fun CoolanasGlassSettingsScreen(
     settings: CoolanasGlassSettings,
@@ -343,12 +342,29 @@ fun CoolanasGlassSettingsScreen(
         GlassSettingSlider("Glass opacity", settings.surfaceOpacity, 0.04f..0.5f, "%", display = { "${(it * 100).toInt()}%" }) {
             onSettingsChange(settings.copy(surfaceOpacity = it))
         }
+        GlassSettingSlider("Liquid movement", settings.animationIntensity, 0.25f..1.5f, "×", display = { String.format("%.2f×", it) }) {
+            onSettingsChange(settings.copy(animationIntensity = it))
+        }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Chromatic dispersion", color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp)
                 Text("Subtle colour separation at glass edges.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
             }
             Switch(checked = settings.chromaticDispersion, onCheckedChange = { onSettingsChange(settings.copy(chromaticDispersion = it)) })
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Reduce motion", color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp)
+                Text("Disable press deformation while keeping the glass material.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+            }
+            Switch(checked = settings.reducedMotion, onCheckedChange = { onSettingsChange(settings.copy(reducedMotion = it)) })
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Performance mode", color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp)
+                Text("Reduce blur and lens work on lower-power devices.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+            }
+            Switch(checked = settings.performanceMode, onCheckedChange = { onSettingsChange(settings.copy(performanceMode = it)) })
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {

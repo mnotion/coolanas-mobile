@@ -138,7 +138,6 @@ fun StudyAnalyticsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
             .padding(horizontal = 18.dp)
     ) {
         Box(
@@ -814,11 +813,12 @@ private fun HourlyActivity(hours: Map<Int, Long>) {
 @Composable
 private fun AnalyticsCard(content: @Composable ColumnScope.() -> Unit) {
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth()
+            .coolanasLiquidGlass(shape = RoundedCornerShape(20.dp), opacityMultiplier = 1.08f),
         shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
-        tonalElevation = 2.dp
+        color = Color.Transparent,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.38f)),
+        tonalElevation = 0.dp
     ) {
         Column(
             modifier = Modifier.padding(15.dp),

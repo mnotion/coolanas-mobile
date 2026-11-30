@@ -39,6 +39,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -163,7 +164,7 @@ fun StudyDashboardScreen(
     val scope = rememberCoroutineScope()
     val appContext = LocalContext.current.applicationContext
     var glassSettings by remember(userId) { mutableStateOf(CoolanasGlassSettings.load(appContext)) }
-    val darkMode = true
+    val darkMode = isSystemInDarkTheme()
     val cached = remember(userId) { repository.cachedSubjects(userId) }
     var subjects by remember(userId) {
         mutableStateOf(cached ?: StudySyncManager.defaultSubjects)
@@ -564,11 +565,34 @@ fun StudyDashboardScreen(
         backdropContent = {
             Box(
                 Modifier.fillMaxSize().background(
-                    if (activePage == DashboardPage.Messages || activePage == DashboardPage.Guilds) Color(0xFFF4F6FB) else animatedBackground
+                    Brush.linearGradient(
+                        colors = when {
+                            timerRunning -> listOf(Color(0xFF070A12), Color(0xFF171322), Color(0xFF0B1A20))
+                            timerPaused -> listOf(animatedBackground, Color(0xFFE8EAF4), Color(0xFFEDE4F6))
+                            darkMode -> listOf(Color(0xFF0C1423), Color(0xFF17243A), Color(0xFF171827))
+                            else -> listOf(Color(0xFFF2F6FD), Color(0xFFE5EEF9), Color(0xFFF0EAF9))
+                        }
+                    )
                 )
             ) {
                 Canvas(Modifier.fillMaxSize()) {
-                    val ambient = activeSubjectColour.copy(alpha = if (timerRunning) 0.18f else 0.10f)
+                    val firstGlow = if (darkMode) Color(0xFF5977C5).copy(alpha = 0.28f) else Color(0xFF8AB9F1).copy(alpha = 0.34f)
+                    val secondGlow = if (darkMode) Color(0xFF9B64C5).copy(alpha = 0.21f) else Color(0xFFB7A0E8).copy(alpha = 0.28f)
+                    drawRect(
+                        Brush.radialGradient(
+                            colors = listOf(firstGlow, Color.Transparent),
+                            center = Offset(size.width * (0.18f + greenDrift * 0.36f), size.height * 0.22f),
+                            radius = max(size.width, size.height) * 0.68f
+                        )
+                    )
+                    drawRect(
+                        Brush.radialGradient(
+                            colors = listOf(secondGlow, Color.Transparent),
+                            center = Offset(size.width * (0.86f - greenDrift * 0.24f), size.height * 0.68f),
+                            radius = max(size.width, size.height) * 0.62f
+                        )
+                    )
+                    val ambient = activeSubjectColour.copy(alpha = if (timerRunning) 0.18f else 0.13f)
                     drawRect(
                         Brush.radialGradient(
                             colors = listOf(ambient, Color.Transparent),
@@ -576,6 +600,15 @@ fun StudyDashboardScreen(
                             radius = max(size.width, size.height) * 0.72f
                         )
                     )
+                    if (timerRunning) {
+                        drawRect(
+                            Brush.radialGradient(
+                                colors = listOf(Color(0xFF9D263A).copy(alpha = redPulse * 0.24f), Color.Transparent),
+                                center = Offset(size.width * 0.72f, size.height * 0.30f),
+                                radius = max(size.width, size.height) * 0.58f
+                            )
+                        )
+                    }
                 }
             }
         }
@@ -749,7 +782,8 @@ fun StudyDashboardScreen(
                 }
                 DropdownMenu(
                     expanded = accountMenuOpen,
-                    onDismissRequest = { accountMenuOpen = false }
+                    onDismissRequest = { accountMenuOpen = false },
+                    modifier = Modifier.coolanasLiquidGlass(shape = RoundedCornerShape(18.dp), opacityMultiplier = 1.10f)
                 ) {
                     Column(
                         modifier = Modifier.width(254.dp).padding(horizontal = 14.dp, vertical = 10.dp)
@@ -774,14 +808,22 @@ fun StudyDashboardScreen(
                             color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
                         ) {}
                         Spacer(Modifier.height(10.dp))
-                        Text(
-                            "Liquid Glass settings",
-                            modifier = Modifier.fillMaxWidth().coolanasGlassClickable(shape = RoundedCornerShape(10.dp)) {
-                                accountMenuOpen = false
-                                activePage = DashboardPage.GlassSettings
-                            }.padding(horizontal = 10.dp, vertical = 10.dp),
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth()
+                                .coolanasGlassClickable(shape = RoundedCornerShape(12.dp), opacityMultiplier = 1.12f) {
+                                    accountMenuOpen = false
+                                    activePage = DashboardPage.GlassSettings
+                                }
+                                .padding(horizontal = 10.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text("◇", color = MaterialTheme.colorScheme.primary, fontSize = 20.sp)
+                            Column {
+                                Text("Liquid Glass settings", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Refraction, blur and motion", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+                            }
+                        }
                         Text(
                             "Sign out",
                             modifier = Modifier.fillMaxWidth().coolanasGlassClickable(shape = CircleShape) {
@@ -811,9 +853,12 @@ fun StudyDashboardScreen(
                         scaleX = timerScale
                         scaleY = timerScale
                     }
-                    .animateContentSize(tween(550, easing = FastOutSlowInEasing)),
-                shape = RoundedCornerShape(17.dp),
-                color = if (timerRunning || timerPaused) Color(0xFFFDFDFD) else cardBackground
+                    .animateContentSize(tween(550, easing = FastOutSlowInEasing))
+                    .coolanasLiquidGlass(shape = RoundedCornerShape(22.dp), opacityMultiplier = 1.20f),
+                shape = RoundedCornerShape(22.dp),
+                color = Color.Transparent,
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = if (darkMode) 0.20f else 0.56f)),
+                tonalElevation = 0.dp
             ) {
                 Box(
                     modifier = Modifier.padding(
@@ -1207,15 +1252,16 @@ private fun CoolanasBottomNavigation(
         modifier = modifier
             .fillMaxWidth(0.88f)
             .widthIn(max = 380.dp)
-            .height(if (activePage == DashboardPage.Guilds) 68.dp else 62.dp),
+            .height(if (activePage == DashboardPage.Guilds) 68.dp else 62.dp)
+            .coolanasLiquidGlass(shape = RoundedCornerShape(32.dp), opacityMultiplier = 1.22f),
         shape = RoundedCornerShape(32.dp),
-        color = if (activePage != DashboardPage.Timer) Color(0xF7FFFFFF) else Color(0xE522252B),
+        color = Color.Transparent,
         border = androidx.compose.foundation.BorderStroke(
             1.dp,
-            if (activePage != DashboardPage.Timer) Color(0xFFDDE3ED) else Color.White.copy(alpha = 0.10f)
+            Color.White.copy(alpha = if (activePage == DashboardPage.Timer) 0.24f else 0.48f)
         ),
-        tonalElevation = 10.dp,
-        shadowElevation = 12.dp
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp
     ) {
         Row(
             modifier = Modifier.fillMaxSize().padding(5.dp),
@@ -1246,9 +1292,12 @@ private fun CoolanasBottomNavigation(
                             scaleX = selectionScale
                             scaleY = selectionScale
                         }
-                        .clip(RoundedCornerShape(25.dp))
-                        .background(selectionColour)
-                        .noRippleClickable { onSelect(page) },
+                        .background(selectionColour.copy(alpha = if (selected) 0.16f else 0f), RoundedCornerShape(25.dp))
+                        .coolanasGlassClickable(
+                            shape = RoundedCornerShape(25.dp),
+                            opacityMultiplier = if (selected) 1.22f else 0.42f,
+                            onClick = { onSelect(page) }
+                        ),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {

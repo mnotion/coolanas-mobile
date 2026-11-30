@@ -134,16 +134,16 @@ private data class CoolanasDmRow(
 
 private object MessagingPalette {
     val background = Color(0xFFF4F6FB)
-    val surface = Color.White
-    val chatSurface = Color(0xFFF8FAFE)
-    val field = Color(0xFFF1F4F9)
+    val surface = Color(0xD9FFFFFF)
+    val chatSurface = Color(0xBFF8FAFE)
+    val field = Color(0xBFF1F4F9)
     val outline = Color(0xFFD9E0EA)
     val text = Color(0xFF172033)
     val secondary = Color(0xFF68758A)
     val blue = Color(0xFF347FDF)
     val blueSoft = Color(0xFFDCE9FF)
     val bluePale = Color(0xFFE8F0FC)
-    val incomingBubble = Color(0xFFE9EDF3)
+    val incomingBubble = Color(0xBFE9EDF3)
     val divider = Color(0xFFE3E8F0)
     val avatar = Color(0xFFE3ECF9)
     val avatarText = Color(0xFF315F9B)
@@ -414,7 +414,7 @@ fun StudyMessagingScreen(userId: String) {
     var friendTab by remember(userId) { mutableStateOf("search") }
     var conversationSearchVisible by remember(userId) { mutableStateOf(false) }
 
-    Box(Modifier.fillMaxSize().background(MessagingPalette.background)) {
+    Box(Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier.fillMaxSize().padding(start = 18.dp, top = 10.dp, end = 18.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)

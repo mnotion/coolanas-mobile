@@ -749,7 +749,7 @@ fun StudyGuildsScreen(
         0.dp
     }
     val joinedHomeDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val joinedHomeGridBackground = if (joinedHomeDark) Color(0xFF222222) else Color(0xFFE6E6E6)
+    val joinedHomeGridBackground = if (joinedHomeDark) Color(0xFF141E30) else Color(0xFFE7EFFA)
     val joinedHomeGridLine = if (joinedHomeDark) {
         Color.White.copy(alpha = 0.07f)
     } else {
@@ -778,7 +778,7 @@ fun StudyGuildsScreen(
         Box(
             Modifier
                 .fillMaxSize()
-                .background(if (joinedHomeLayout) joinedHomeGridBackground else GuildBackground)
+                .background(if (joinedHomeLayout) joinedHomeGridBackground else Color.Transparent)
                 .then(
                     if (joinedHomeLayout) {
                         Modifier.drawBehind {
@@ -1534,7 +1534,9 @@ private fun GuildField(label: String, value: String, onValueChange: (String) -> 
 @Composable
 private fun GuildPrivacyOption(title: String, description: String, value: Boolean, selected: Boolean, onSelect: (Boolean) -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).clickable { onSelect(value) }.padding(vertical = 5.dp),
+        modifier = Modifier.fillMaxWidth()
+            .coolanasGlassClickable(shape = RoundedCornerShape(13.dp), opacityMultiplier = 0.82f) { onSelect(value) }
+            .padding(vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         RadioButton(selected = selected == value, onClick = { onSelect(value) })
