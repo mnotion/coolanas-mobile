@@ -39,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
@@ -133,21 +134,38 @@ private data class CoolanasDmRow(
 }
 
 private object MessagingPalette {
-    val background = Color(0xFFF4F6FB)
-    val surface = Color(0xD9FFFFFF)
-    val chatSurface = Color(0xBFF8FAFE)
-    val field = Color(0xBFF1F4F9)
-    val outline = Color(0xFFD9E0EA)
-    val text = Color(0xFF172033)
-    val secondary = Color(0xFF68758A)
-    val blue = Color(0xFF347FDF)
-    val blueSoft = Color(0xFFDCE9FF)
-    val bluePale = Color(0xFFE8F0FC)
-    val incomingBubble = Color(0xBFE9EDF3)
-    val divider = Color(0xFFE3E8F0)
-    val avatar = Color(0xFFE3ECF9)
-    val avatarText = Color(0xFF315F9B)
-    val error = Color(0xFFB42318)
+    private val dark: Boolean
+        @Composable get() = MaterialTheme.colorScheme.background.luminance() < 0.5f
+
+    val background: Color
+        @Composable get() = MaterialTheme.colorScheme.background
+    val surface: Color
+        @Composable get() = if (dark) Color(0xD91C2A3E) else Color(0xD9FFFFFF)
+    val chatSurface: Color
+        @Composable get() = if (dark) Color(0xBF182538) else Color(0xBFF8FAFE)
+    val field: Color
+        @Composable get() = if (dark) Color(0xB51C2B40) else Color(0xBFF1F4F9)
+    val outline: Color
+        @Composable get() = MaterialTheme.colorScheme.outline.copy(alpha = 0.78f)
+    val text: Color
+        @Composable get() = MaterialTheme.colorScheme.onSurface
+    val secondary: Color
+        @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
+    val blue: Color = Color(0xFF347FDF)
+    val blueSoft: Color
+        @Composable get() = if (dark) Color(0x663C659A) else Color(0xFFDCE9FF)
+    val bluePale: Color
+        @Composable get() = if (dark) Color(0x66344868) else Color(0xFFE8F0FC)
+    val incomingBubble: Color
+        @Composable get() = if (dark) Color(0xB52C3B51) else Color(0xBFE9EDF3)
+    val divider: Color
+        @Composable get() = MaterialTheme.colorScheme.outline.copy(alpha = 0.38f)
+    val avatar: Color
+        @Composable get() = if (dark) Color(0xFF314762) else Color(0xFFE3ECF9)
+    val avatarText: Color
+        @Composable get() = if (dark) Color(0xFFD4E4FF) else Color(0xFF315F9B)
+    val error: Color
+        @Composable get() = MaterialTheme.colorScheme.error
 }
 
 @Composable

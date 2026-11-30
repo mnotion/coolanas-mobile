@@ -82,11 +82,20 @@ import kotlin.math.max
 
 private val GuildBlue = Color(0xFF2879DF)
 private val GuildBlueSoft = Color(0xFFE1EDFF)
-private val GuildBackground = Color(0xFFF3F6FD)
-private val GuildSurface = Color(0xFFFFFFFF)
-private val GuildText = Color(0xFF172033)
-private val GuildMuted = Color(0xFF77849A)
-private val GuildBorder = Color(0xFFE0E7F2)
+private val GuildBackground: Color
+    @Composable get() = MaterialTheme.colorScheme.background
+private val GuildSurface: Color
+    @Composable get() = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) {
+        Color(0xD91B2A40)
+    } else {
+        Color(0xD9FFFFFF)
+    }
+private val GuildText: Color
+    @Composable get() = MaterialTheme.colorScheme.onSurface
+private val GuildMuted: Color
+    @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
+private val GuildBorder: Color
+    @Composable get() = MaterialTheme.colorScheme.outline.copy(alpha = 0.78f)
 private val GuildPalette = listOf("#347FDF", "#8B65D9", "#E86A9A", "#F0C85A", "#55B77A")
 
 private enum class GuildPage { Home, Chat, Bazaar, StudyingNow, Create, Invitations, Edit }
@@ -1715,7 +1724,8 @@ private fun guildButtonColors() = ButtonDefaults.buttonColors(
 @Composable
 private fun guildTextFieldColors() = OutlinedTextFieldDefaults.colors(
     focusedBorderColor = GuildBlue, unfocusedBorderColor = GuildBorder,
-    focusedContainerColor = Color(0xFFF8FAFE), unfocusedContainerColor = Color(0xFFF8FAFE),
+    focusedContainerColor = GuildSurface.copy(alpha = 0.82f),
+    unfocusedContainerColor = GuildSurface.copy(alpha = 0.68f),
     focusedTextColor = GuildText, unfocusedTextColor = GuildText,
     focusedPlaceholderColor = GuildMuted, unfocusedPlaceholderColor = GuildMuted
 )
