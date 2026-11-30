@@ -4,9 +4,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.view.WindowManager
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
@@ -741,11 +738,9 @@ fun StudyGuildsScreen(
     val members = currentGuild?.members.orEmpty()
 
     val joinedHomeLayout = page == GuildPage.Home && currentGuild != null
-    val joinedHomeBottomReserve by animateDpAsState(
-        targetValue = if (joinedHomeLayout && !isImeVisible) 100.dp else 0.dp,
-        animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
-        label = "guild-home-ime-bottom-reserve"
-    )
+    // Let imePadding own the keyboard transition. A second animated bottom
+    // reserve was moving the chat viewport at the same time and caused visible jumps.
+    val joinedHomeBottomReserve = if (joinedHomeLayout && !isImeVisible) 100.dp else 0.dp
     val joinedHomeDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val joinedHomeGridBackground = if (joinedHomeDark) Color(0xFF222222) else Color(0xFFF0F0F0)
     val joinedHomeGridLine = if (joinedHomeDark) {
@@ -809,10 +804,10 @@ fun StudyGuildsScreen(
                 Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
-                    .height(240.dp)
+                    .height(150.dp)
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(Color.Black.copy(alpha = 0.58f), Color.Transparent)
+                            colors = listOf(Color.Black.copy(alpha = 0.24f), Color.Transparent)
                         )
                     )
             )
