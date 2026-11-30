@@ -288,9 +288,11 @@ internal fun GuildJoinedHomeContent(
             }
         }
 
-        if (!error.isNullOrBlank() || !statusMessage.isNullOrBlank()) {
+        val visibleGuildNotice = guildErrorForDisplay(error)
+            ?: guildErrorForDisplay(statusMessage)
+        if (!visibleGuildNotice.isNullOrBlank()) {
             Text(
-                text = guildErrorForDisplay(error) ?: statusMessage.orEmpty(),
+                text = visibleGuildNotice,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp),
                 color = if (!error.isNullOrBlank()) Color(0xFFB42318) else muted,
                 fontSize = 10.sp,
@@ -366,12 +368,13 @@ private fun GuildMobileControlRow(
     Box(Modifier.fillMaxWidth().height(78.dp)) {
         Box(
             Modifier
-                .align(Alignment.BottomCenter)
+                .align(Alignment.TopCenter)
+                .padding(top = 62.dp)
                 .fillMaxWidth()
-                .height(36.dp)
+                .height(34.dp)
                 .background(
                     Brush.verticalGradient(
-                        colors = listOf(Color.Black.copy(alpha = 0.58f), Color.Transparent)
+                        colors = listOf(Color.Black.copy(alpha = 0.68f), Color.Transparent)
                     )
                 )
         )
@@ -760,6 +763,11 @@ internal fun isGuildTransientTransportError(value: String?): Boolean {
     return listOf(
         "http request",
         "response exception",
+        "couldn't connect to the guild",
+        "could not connect to the guild",
+        "check your connection",
+        "network unavailable",
+        "no internet connection",
         "io.ktor",
         "status code",
         "request timeout",
