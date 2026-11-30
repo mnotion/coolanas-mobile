@@ -60,6 +60,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -984,6 +985,92 @@ fun StudyDashboardScreen(
         }
                 }
             }
+
+        if (accountMenuOpen) {
+            Box(Modifier.fillMaxSize()) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .clickable(
+                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                            indication = null,
+                            onClick = { accountMenuOpen = false }
+                        )
+                )
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 70.dp, end = 18.dp)
+                        .width(270.dp)
+                        .coolanasLiquidGlass(shape = RoundedCornerShape(22.dp), opacityMultiplier = 1f)
+                        .clickable(
+                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                            indication = null,
+                            onClick = {}
+                        ),
+                    shape = RoundedCornerShape(22.dp),
+                    color = Color.Transparent,
+                    border = androidx.compose.foundation.BorderStroke(
+                        1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.24f)
+                    ),
+                    tonalElevation = 0.dp,
+                    shadowElevation = 7.dp
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            accountProfile.name,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 15.sp
+                        )
+                        if (accountProfile.email.isNotBlank()) {
+                            Text(
+                                accountProfile.email,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 12.sp
+                            )
+                        }
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().height(1.dp),
+                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                        ) {}
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    accountMenuOpen = false
+                                    activePage = DashboardPage.GlassSettings
+                                }
+                                .padding(horizontal = 8.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text("◇", color = MaterialTheme.colorScheme.primary, fontSize = 20.sp)
+                            Column {
+                                Text("Liquid Glass settings", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Refraction, blur and motion", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+                            }
+                        }
+                        Text(
+                            "Sign out",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(CircleShape)
+                                .clickable {
+                                    accountMenuOpen = false
+                                    onSignOut()
+                                }
+                                .padding(horizontal = 8.dp, vertical = 9.dp),
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            }
+        }
 
         val guildKeyboardVisible = activePage == DashboardPage.Guilds &&
             WindowInsets.ime.getBottom(LocalDensity.current) > 0
