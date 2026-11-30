@@ -128,7 +128,7 @@ private data class CoolanasNotificationFriend(
     val username: String
 )
 
-private enum class DashboardPage { Timer, Analytics, Messages, Guilds }
+private enum class DashboardPage { Timer, Analytics, Messages, Guilds, GlassSettings }
 
 private fun updateStudyTimerNotification(
     context: Context,
@@ -162,6 +162,7 @@ fun StudyDashboardScreen(
 ) {
     val scope = rememberCoroutineScope()
     val appContext = LocalContext.current.applicationContext
+    var glassSettings by remember(userId) { mutableStateOf(CoolanasGlassSettings.load(appContext)) }
     val darkMode = true
     val cached = remember(userId) { repository.cachedSubjects(userId) }
     var subjects by remember(userId) {
@@ -557,12 +558,29 @@ fun StudyDashboardScreen(
         label = "red-pulse"
     )
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(if (activePage == DashboardPage.Messages || activePage == DashboardPage.Guilds) Color(0xFFF4F6FB) else animatedBackground),
-        contentAlignment = Alignment.Center
+    CoolanasGlassHost(
+        settings = glassSettings,
+        modifier = Modifier.fillMaxSize(),
+        backdropContent = {
+            Box(
+                Modifier.fillMaxSize().background(
+                    if (activePage == DashboardPage.Messages || activePage == DashboardPage.Guilds) Color(0xFFF4F6FB) else animatedBackground
+                )
+            ) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val ambient = activeSubjectColour.copy(alpha = if (timerRunning) 0.18f else 0.10f)
+                    drawRect(
+                        Brush.radialGradient(
+                            colors = listOf(ambient, Color.Transparent),
+                            center = Offset(size.width * 0.5f, size.height * 0.72f),
+                            radius = max(size.width, size.height) * 0.72f
+                        )
+                    )
+                }
+            }
+        }
     ) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         AnimatedContent(
             targetState = activePage,
             transitionSpec = {
@@ -620,6 +638,14 @@ fun StudyDashboardScreen(
                         }
                     },
                     onGuildMembershipChanged = { hasJoinedGuild = it }
+                )
+                DashboardPage.GlassSettings -> CoolanasGlassSettingsScreen(
+                    settings = glassSettings,
+                    onSettingsChange = { updated ->
+                        glassSettings = updated
+                        updated.save(appContext)
+                    },
+                    onBack = { activePage = DashboardPage.Timer }
                 )
                 DashboardPage.Timer -> {
         if (timerRunning || !selectedSubject.isNullOrBlank()) {
@@ -680,7 +706,7 @@ fun StudyDashboardScreen(
         }
 
         AnimatedVisibility(
-            visible = entryVisible && !timerRunning,
+            visible = entryVisible && !timerRunning && activePage != DashboardPage.GlassSettings,
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(top = 18.dp, end = 20.dp),
@@ -696,7 +722,7 @@ fun StudyDashboardScreen(
                     modifier = Modifier
                         .size(44.dp)
                         .shadow(5.dp, CircleShape)
-                        .noRippleClickable { accountMenuOpen = true },
+                        .coolanasGlassClickable(shape = CircleShape) { accountMenuOpen = true },
                     shape = CircleShape,
                     color = if (darkMode) Color(0xFF303238) else Color(0xFFEEEEEE),
                     border = androidx.compose.foundation.BorderStroke(
@@ -749,8 +775,16 @@ fun StudyDashboardScreen(
                         ) {}
                         Spacer(Modifier.height(10.dp))
                         Text(
+                            "Liquid Glass settings",
+                            modifier = Modifier.fillMaxWidth().coolanasGlassClickable(shape = RoundedCornerShape(10.dp)) {
+                                accountMenuOpen = false
+                                activePage = DashboardPage.GlassSettings
+                            }.padding(horizontal = 10.dp, vertical = 10.dp),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
                             "Sign out",
-                            modifier = Modifier.fillMaxWidth().noRippleClickable {
+                            modifier = Modifier.fillMaxWidth().coolanasGlassClickable(shape = CircleShape) {
                                 accountMenuOpen = false
                                 onSignOut()
                             }.padding(horizontal = 10.dp, vertical = 10.dp),
@@ -897,7 +931,7 @@ fun StudyDashboardScreen(
                         val chosen = selectedSubject == subject.name
                         var lastSubjectTapAt by remember(subject.name) { mutableLongStateOf(0L) }
                         Surface(
-                            modifier = Modifier.noRippleClickable {
+                            modifier = Modifier.coolanasGlassClickable(shape = CircleShape) {
                                 val tappedAt = android.os.SystemClock.elapsedRealtime()
                                 if (lastSubjectTapAt > 0L && tappedAt - lastSubjectTapAt <= 350L) {
                                     subjectMenu = subject.name
@@ -910,11 +944,11 @@ fun StudyDashboardScreen(
                                 }
                             },
                             shape = CircleShape,
-                            color = if (chosen || !darkMode) {
+                            color = (if (chosen || !darkMode) {
                                 Color(StudySyncManager.subjectPalette[subject.color])
                             } else {
                                 Color(0xFF303238)
-                            },
+                            }).copy(alpha = if (chosen) 0.42f else 0.26f),
                             border = androidx.compose.foundation.BorderStroke(
                                 if (chosen) 2.dp else 1.dp,
                                 if (chosen) Color(0xFF333333) else MaterialTheme.colorScheme.outline
@@ -954,7 +988,7 @@ fun StudyDashboardScreen(
                         ) {
                             Text(
                                 "Rename",
-                                modifier = Modifier.fillMaxWidth().noRippleClickable {
+                                modifier = Modifier.fillMaxWidth().coolanasGlassClickable(shape = RoundedCornerShape(10.dp)) {
                                     subjectMenu = null
                                     inlineEditingSubject = subject.name
                                     inlineSubjectDraft = subject.name
@@ -976,7 +1010,7 @@ fun StudyDashboardScreen(
                                     Surface(
                                         modifier = Modifier
                                             .size(22.dp)
-                                            .noRippleClickable {
+                                            .coolanasGlassClickable(shape = CircleShape, tint = Color(paletteColour)) {
                                                 val updated = subjects.map {
                                                     if (it.name == subject.name) it.copy(color = index) else it
                                                 }
@@ -984,7 +1018,7 @@ fun StudyDashboardScreen(
                                                 subjectMenu = null
                                             },
                                         shape = CircleShape,
-                                        color = Color(paletteColour),
+                                        color = Color.Transparent,
                                         border = androidx.compose.foundation.BorderStroke(
                                             if (subject.color == index) 2.dp else 1.dp,
                                             if (subject.color == index) Color(0xFF333333) else Color(0xFFBBBBBB)
@@ -994,7 +1028,7 @@ fun StudyDashboardScreen(
                             }
                             Text(
                                 "Delete",
-                                modifier = Modifier.fillMaxWidth().noRippleClickable {
+                                modifier = Modifier.fillMaxWidth().coolanasGlassClickable(shape = RoundedCornerShape(10.dp)) {
                                     saveSubjectChanges(subjects.filterNot { it.name == subject.name })
                                     subjectMenu = null
                                 }.padding(horizontal = 14.dp, vertical = 11.dp),
@@ -1007,7 +1041,7 @@ fun StudyDashboardScreen(
                     Surface(
                         modifier = Modifier
                             .size(30.dp)
-                            .noRippleClickable {
+                            .coolanasGlassClickable(shape = CircleShape, tint = Color(0xFF303238)) {
                                 if (subjects.size < 40) {
                                     val base = "New subject"
                                     var candidate = base
@@ -1025,7 +1059,7 @@ fun StudyDashboardScreen(
                                 }
                             },
                         shape = CircleShape,
-                        color = Color(0xFF303238),
+                        color = Color.Transparent,
                         border = androidx.compose.foundation.BorderStroke(
                             1.dp,
                             Color(0xFF62656D)
@@ -1066,7 +1100,7 @@ fun StudyDashboardScreen(
         }
 
         AnimatedVisibility(
-            visible = !(activePage == DashboardPage.Timer && timerRunning) && !guildKeyboardVisible,
+            visible = activePage != DashboardPage.GlassSettings && !(activePage == DashboardPage.Timer && timerRunning) && !guildKeyboardVisible,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp),
             enter = fadeIn(tween(420, easing = FastOutSlowInEasing)) +
                 slideInVertically(initialOffsetY = { it / 2 }, animationSpec = tween(520, easing = FastOutSlowInEasing)),
@@ -1082,6 +1116,7 @@ fun StudyDashboardScreen(
                     inlineEditingSubject?.let { finishInlineSubjectEdit(it) }
                 }
             )
+        }
         }
     }
 }
@@ -1101,10 +1136,10 @@ private fun TimerControlButton(
     Surface(
         modifier = Modifier
             .size(size)
-            .noRippleClickable(onClick)
+            .coolanasGlassClickable(shape = CircleShape, enabled = enabled, tint = background.copy(alpha = if (enabled) 0.80f else 0.25f), onClick = onClick)
             .semantics { this.contentDescription = contentDescription },
         shape = CircleShape,
-        color = background.copy(alpha = if (enabled) 1f else 0.4f),
+        color = Color.Transparent,
         border = androidx.compose.foundation.BorderStroke(
             1.dp,
             if (icon == TimerControlIcon.Play || icon == TimerControlIcon.Pause) background else Color(0xFFDADADA)

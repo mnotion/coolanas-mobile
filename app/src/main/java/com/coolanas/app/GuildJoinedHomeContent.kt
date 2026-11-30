@@ -387,7 +387,7 @@ internal fun GuildJoinedHomeContent(
                 }
             },
             confirmButton = {
-                TextButton(
+                CoolanasGlassTextButton(
                     enabled = inviteUsername.isNotBlank(),
                     onClick = {
                         inviteDialogOpen = false
@@ -396,7 +396,7 @@ internal fun GuildJoinedHomeContent(
                 ) { Text("Send invitation") }
             },
             dismissButton = {
-                TextButton(onClick = { inviteDialogOpen = false }) { Text("Cancel") }
+                CoolanasGlassTextButton(onClick = { inviteDialogOpen = false }) { Text("Cancel") }
             },
             containerColor = surface
         )
@@ -463,11 +463,10 @@ private fun GuildMobileControlRow(
                 modifier = Modifier
                     .height(52.dp)
                     .widthIn(max = 210.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .clickable(onClick = onPlayTimer),
+                    .coolanasGlassClickable(shape = RoundedCornerShape(999.dp), onClick = onPlayTimer),
                 shape = RoundedCornerShape(999.dp),
-                color = surface,
-                border = BorderStroke(1.dp, outline)
+                color = Color.Transparent,
+                border = BorderStroke(1.dp, outline.copy(alpha = 0.55f))
             ) {
                 Box(
                     modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
@@ -546,11 +545,10 @@ private fun GuildMobileRoundControl(
     Surface(
         modifier = Modifier
             .size(52.dp)
-            .clip(CircleShape)
-            .clickable(onClick = onClick)
+            .coolanasGlassClickable(shape = CircleShape, onClick = onClick)
             .semantics { this.contentDescription = contentDescription },
         shape = CircleShape,
-        color = surface,
+        color = Color.Transparent,
         border = BorderStroke(1.dp, outline)
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -770,8 +768,7 @@ private fun GuildMobileComposer(
         androidx.compose.foundation.Canvas(
             Modifier
                 .size(27.dp)
-                .clip(CircleShape)
-                .clickable(enabled = enabled, onClick = sendMessage)
+                .coolanasGlassClickable(shape = CircleShape, enabled = enabled, opacityMultiplier = 0.9f, onClick = sendMessage)
                 .semantics { contentDescription = "Send message" }
         ) {
             val path = Path().apply {

@@ -425,7 +425,7 @@ fun StudyMessagingScreen(userId: String) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Surface(Modifier.size(40.dp).noRippleClickable {
+                Surface(Modifier.size(40.dp).coolanasGlassClickable(shape = CircleShape) {
                     typingHeartbeat?.cancel()
                     typingHeartbeat = null
                     broadcastTyping(false)
@@ -434,7 +434,7 @@ fun StudyMessagingScreen(userId: String) {
                     remoteTyping = false
                     messages = emptyList()
                     draft = ""
-                }, shape = CircleShape, color = MessagingPalette.bluePale) {
+                }, shape = CircleShape, color = Color.Transparent) {
                     Box(contentAlignment = Alignment.Center) {
                         Text("‹", color = MessagingPalette.blue, fontSize = 30.sp, lineHeight = 30.sp)
                     }
@@ -524,7 +524,7 @@ fun StudyMessagingScreen(userId: String) {
                         shape = RoundedCornerShape(24.dp),
                         colors = messagingFieldColors()
                     )
-                    Surface(Modifier.size(48.dp).noRippleClickable {
+                    Surface(Modifier.size(48.dp).coolanasGlassClickable(shape = CircleShape, tint = MessagingPalette.blue, opacityMultiplier = 1.2f) {
                         val outgoing = draft.trim()
                         val activeConversation = conversationId
                         typingHeartbeat?.cancel()
@@ -566,16 +566,16 @@ fun StudyMessagingScreen(userId: String) {
             }
         } else if (addFriendMode) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("‹", modifier = Modifier.noRippleClickable { addFriendMode = false }.padding(end = 12.dp), color = MessagingPalette.blue, fontSize = 30.sp)
+                Text("‹", modifier = Modifier.coolanasGlassClickable(shape = RoundedCornerShape(9.dp)) { addFriendMode = false }.padding(end = 12.dp), color = MessagingPalette.blue, fontSize = 30.sp)
                 Text("Add friend", modifier = Modifier.weight(1f), color = MessagingPalette.text, fontSize = 23.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                 Spacer(Modifier.width(30.dp))
             }
-            Row(Modifier.fillMaxWidth().background(Color(0xFFE9EEF6), RoundedCornerShape(18.dp)).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.fillMaxWidth().coolanasLiquidGlass(shape = RoundedCornerShape(18.dp), opacityMultiplier = 0.9f).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 listOf("search" to "Search", "requests" to "Requests", "pending" to "Pending").forEach { (tab, label) ->
-                    Surface(Modifier.weight(1f).noRippleClickable {
+                    Surface(Modifier.weight(1f).coolanasGlassClickable(shape = RoundedCornerShape(14.dp), opacityMultiplier = 0.85f) {
                         friendTab = tab
                         if (tab != "search") scope.launch { runCatching { loadRequests() } }
-                    }, shape = RoundedCornerShape(14.dp), color = if (friendTab == tab) MessagingPalette.blueSoft else Color.Transparent) {
+                    }, shape = RoundedCornerShape(14.dp), color = Color.Transparent) {
                         Box(Modifier.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
                             val tabLabel = if (tab == "requests" && incomingRequests.isNotEmpty()) "$label ${incomingRequests.size}" else label
                             Text(tabLabel, color = if (friendTab == tab) MessagingPalette.blue else MessagingPalette.secondary, fontSize = 12.sp, fontWeight = if (friendTab == tab) FontWeight.SemiBold else FontWeight.Normal)
@@ -604,7 +604,7 @@ fun StudyMessagingScreen(userId: String) {
                             }
                             val isFriend = friends.any { it.friendId == person.userId }
                             val isPending = person.friendshipStatus == "pending"
-                            Surface(Modifier.noRippleClickable {
+                            Surface(Modifier.coolanasGlassClickable(shape = RoundedCornerShape(12.dp)) {
                                 if (!isFriend && !isPending) scope.launch {
                                     try {
                                         SupabaseClientProvider.client.postgrest.rpc("coolanas_friend_request", buildJsonObject { put("p_recipient_id", JsonPrimitive(person.userId)) })
@@ -613,7 +613,7 @@ fun StudyMessagingScreen(userId: String) {
                                         loadRequests()
                                     } catch (exception: Exception) { error = exception.message ?: "Could not send friend request." }
                                 }
-                            }, shape = RoundedCornerShape(10.dp), color = if (isFriend || isPending) Color(0xFFE9EEF6) else MessagingPalette.blue) {
+                            }, shape = RoundedCornerShape(10.dp), color = Color.Transparent) {
                                 Text(if (isFriend) "Friends" else if (isPending) "Pending" else "＋ Add friend", Modifier.padding(horizontal = 12.dp, vertical = 9.dp), color = if (isFriend || isPending) MessagingPalette.secondary else Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
@@ -634,7 +634,7 @@ fun StudyMessagingScreen(userId: String) {
                                 Text("@${request.username}", color = MessagingPalette.secondary, fontSize = 12.sp)
                             }
                             if (friendTab == "requests") {
-                                Surface(Modifier.noRippleClickable {
+                                Surface(Modifier.coolanasGlassClickable(shape = RoundedCornerShape(10.dp), tint = MessagingPalette.blue) {
                                     scope.launch {
                                         runCatching {
                                             SupabaseClientProvider.client.postgrest.rpc("coolanas_friend_respond", buildJsonObject {
@@ -643,10 +643,10 @@ fun StudyMessagingScreen(userId: String) {
                                             loadRequests(); loadFriends(); friendListVersion++
                                         }.onFailure { error = it.message ?: "Could not accept request." }
                                     }
-                                }, shape = RoundedCornerShape(10.dp), color = MessagingPalette.blue) {
+                                }, shape = RoundedCornerShape(10.dp), color = Color.Transparent) {
                                     Text("Accept", Modifier.padding(horizontal = 12.dp, vertical = 9.dp), color = Color.White, fontSize = 11.sp)
                                 }
-                                Text("Decline", Modifier.noRippleClickable {
+                                Text("Decline", Modifier.coolanasGlassClickable(shape = RoundedCornerShape(9.dp)) {
                                     scope.launch {
                                         runCatching {
                                             SupabaseClientProvider.client.postgrest.rpc("coolanas_friend_respond", buildJsonObject {
@@ -657,7 +657,7 @@ fun StudyMessagingScreen(userId: String) {
                                     }
                                 }.padding(8.dp), color = MessagingPalette.error, fontSize = 11.sp)
                             } else {
-                                Text("Cancel", Modifier.noRippleClickable {
+                                Text("Cancel", Modifier.coolanasGlassClickable(shape = RoundedCornerShape(9.dp)) {
                                     scope.launch {
                                         runCatching {
                                             SupabaseClientProvider.client.postgrest.rpc("coolanas_friend_cancel", buildJsonObject { put("p_friendship_id", JsonPrimitive(request.friendshipId)) })
@@ -677,18 +677,18 @@ fun StudyMessagingScreen(userId: String) {
                     Text("Messages", color = MessagingPalette.text, fontSize = 25.sp, fontWeight = FontWeight.Bold)
                     Text("Your conversations", color = MessagingPalette.secondary, fontSize = 12.sp)
                 }
-                Surface(Modifier.size(40.dp).noRippleClickable {
+                Surface(Modifier.size(40.dp).coolanasGlassClickable(shape = CircleShape) {
                     conversationSearchVisible = !conversationSearchVisible
                     if (!conversationSearchVisible) search = ""
-                }, shape = CircleShape, color = MessagingPalette.bluePale) {
+                }, shape = CircleShape, color = Color.Transparent) {
                     Box(contentAlignment = Alignment.Center) { Text("⌕", color = MessagingPalette.blue, fontSize = 26.sp) }
                 }
                 Spacer(Modifier.width(7.dp))
-                Surface(Modifier.size(40.dp).noRippleClickable { addFriendMode = true; friendTab = "search"; search = "" }, shape = CircleShape, color = MessagingPalette.bluePale) {
+                Surface(Modifier.size(40.dp).coolanasGlassClickable(shape = CircleShape) { addFriendMode = true; friendTab = "search"; search = "" }, shape = CircleShape, color = Color.Transparent) {
                     Box(contentAlignment = Alignment.Center) { Text("＋", color = MessagingPalette.blue, fontSize = 24.sp) }
                 }
                 Spacer(Modifier.width(7.dp))
-                Surface(Modifier.size(40.dp).noRippleClickable { addFriendMode = true; friendTab = "requests"; scope.launch { runCatching { loadRequests() } } }, shape = CircleShape, color = MessagingPalette.bluePale) {
+                Surface(Modifier.size(40.dp).coolanasGlassClickable(shape = CircleShape) { addFriendMode = true; friendTab = "requests"; scope.launch { runCatching { loadRequests() } } }, shape = CircleShape, color = Color.Transparent) {
                     Box(contentAlignment = Alignment.Center) { Text("♧", color = MessagingPalette.blue, fontSize = 21.sp) }
                 }
             }
@@ -707,7 +707,7 @@ fun StudyMessagingScreen(userId: String) {
             } else {
                 LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     items(friends.filter { it.username.contains(search, ignoreCase = true) }, key = { it.friendId }) { friend ->
-                        Row(Modifier.fillMaxWidth().noRippleClickable {
+                        Row(Modifier.fillMaxWidth().coolanasGlassClickable(shape = RoundedCornerShape(14.dp), opacityMultiplier = 0.62f) {
                             scope.launch {
                                 selectedFriend = friend
                                 conversationId = null

@@ -32,6 +32,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -771,39 +773,44 @@ fun StudyGuildsScreen(
         }
     }
 
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(if (joinedHomeLayout) joinedHomeGridBackground else GuildBackground)
-            .then(
-                if (joinedHomeLayout) {
-                    Modifier.drawBehind {
-                        val spacing = 28.dp.toPx()
-                        val strokeWidth = 1.dp.toPx()
-                        var x = 0f
-                        while (x <= size.width) {
-                            drawLine(
-                                color = joinedHomeGridLine,
-                                start = Offset(x, 0f),
-                                end = Offset(x, size.height),
-                                strokeWidth = strokeWidth
-                            )
-                            x += spacing
+    val guildGlassBackdrop = rememberLayerBackdrop()
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(if (joinedHomeLayout) joinedHomeGridBackground else GuildBackground)
+                .then(
+                    if (joinedHomeLayout) {
+                        Modifier.drawBehind {
+                            val spacing = 28.dp.toPx()
+                            val strokeWidth = 1.dp.toPx()
+                            var x = 0f
+                            while (x <= size.width) {
+                                drawLine(
+                                    color = joinedHomeGridLine,
+                                    start = Offset(x, 0f),
+                                    end = Offset(x, size.height),
+                                    strokeWidth = strokeWidth
+                                )
+                                x += spacing
+                            }
+                            var y = 0f
+                            while (y <= size.height) {
+                                drawLine(
+                                    color = joinedHomeGridLine,
+                                    start = Offset(0f, y),
+                                    end = Offset(size.width, y),
+                                    strokeWidth = strokeWidth
+                                )
+                                y += spacing
+                            }
                         }
-                        var y = 0f
-                        while (y <= size.height) {
-                            drawLine(
-                                color = joinedHomeGridLine,
-                                start = Offset(0f, y),
-                                end = Offset(size.width, y),
-                                strokeWidth = strokeWidth
-                            )
-                            y += spacing
-                        }
-                    }
-                } else Modifier
-            )
-    ) {
+                    } else Modifier
+                )
+                .layerBackdrop(guildGlassBackdrop)
+        )
+        CompositionLocalProvider(LocalCoolanasGlassBackdrop provides guildGlassBackdrop) {
+        Box(Modifier.fillMaxSize()) {
         if (joinedHomeLayout) {
             Box(
                 Modifier
@@ -948,6 +955,8 @@ fun StudyGuildsScreen(
                 Text(infoMessage.orEmpty(), color = Color(0xFF246CCB), fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
             }
         }
+        }
+        }
     }
 
     if (confirmAction != null) {
@@ -963,12 +972,12 @@ fun StudyGuildsScreen(
                 })
             },
             confirmButton = {
-                TextButton(enabled = !busy, onClick = { performConfirmedAction(action) }) {
+                CoolanasGlassTextButton(enabled = !busy, onClick = { performConfirmedAction(action) }) {
                     Text(if (action == "leave") "Leave" else "Disband", color = Color(0xFFB42318))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { confirmAction = null }, enabled = !busy) { Text("Cancel") }
+                CoolanasGlassTextButton(onClick = { confirmAction = null }, enabled = !busy) { Text("Cancel") }
             },
             containerColor = GuildSurface
         )
@@ -1003,8 +1012,8 @@ private fun GuildHomeContent(
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Find your study people", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = GuildText)
                     Text("Create a Guild or discover a public community to study together.", color = GuildMuted, fontSize = 13.sp)
-                    Button(onClick = onCreate, modifier = Modifier.fillMaxWidth(), colors = guildButtonColors()) { Text("Create a Guild") }
-                    OutlinedButton(onClick = onOpenBazaar, modifier = Modifier.fillMaxWidth()) { Text("Explore Guild Bazaar") }
+                    CoolanasGlassButton(onClick = onCreate, modifier = Modifier.fillMaxWidth()) { Text("Create a Guild") }
+                    CoolanasGlassOutlinedButton(onClick = onOpenBazaar, modifier = Modifier.fillMaxWidth()) { Text("Explore Guild Bazaar") }
                 }
             }
             GuildQuickLinks(onOpenBazaar, onOpenInvitations, onOpenStudying)
@@ -1024,16 +1033,16 @@ private fun GuildHomeContent(
                         Text("♧", color = GuildBlue, fontSize = 24.sp)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedButton(onClick = onTimerReset, modifier = Modifier.weight(1f), enabled = elapsedMs > 0L, shape = RoundedCornerShape(28.dp)) { Text("Reset") }
-                        Button(
+                        CoolanasGlassOutlinedButton(onClick = onTimerReset, modifier = Modifier.weight(1f), enabled = elapsedMs > 0L, shape = RoundedCornerShape(28.dp)) { Text("Reset") }
+                        CoolanasGlassButton(
                             onClick = if (timerRunning) onTimerToggle else onOpenTimer,
-                            modifier = Modifier.weight(1f), colors = guildButtonColors(), shape = RoundedCornerShape(28.dp)
+                            modifier = Modifier.weight(1f), shape = RoundedCornerShape(28.dp)
                         ) { Text(if (timerRunning) "Pause" else "Open timer") }
                     }
                 }
             }
             Surface(
-                modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenChat),
+                modifier = Modifier.fillMaxWidth().coolanasGlassClickable(shape = RoundedCornerShape(20.dp), onClick = onOpenChat),
                 shape = RoundedCornerShape(16.dp), color = Color(0xFFEAF1FF)
             ) {
                 Row(Modifier.padding(horizontal = 15.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1055,7 +1064,7 @@ private fun GuildHomeContent(
                         Text("Members", fontWeight = FontWeight.Bold, color = GuildText, modifier = Modifier.weight(1f))
                         Text(guild.displayMemberCount.toString(), color = GuildMuted, fontSize = 12.sp)
                         Spacer(Modifier.width(8.dp))
-                        TextButton(onClick = onOpenStudying) { Text("Studying now") }
+                        CoolanasGlassTextButton(onClick = onOpenStudying) { Text("Studying now") }
                     }
                     members.take(8).forEach { member ->
                         GuildMemberLine(
@@ -1072,15 +1081,15 @@ private fun GuildHomeContent(
                             label = { Text("Invite by username") }, placeholder = { Text("Enter exact username") },
                             shape = RoundedCornerShape(14.dp)
                         )
-                        Button(onClick = onInvite, modifier = Modifier.fillMaxWidth(), enabled = inviteUsername.isNotBlank() && !busy, colors = guildButtonColors()) {
+                        CoolanasGlassButton(onClick = onInvite, modifier = Modifier.fillMaxWidth(), enabled = inviteUsername.isNotBlank() && !busy) {
                             Text(if (busy) "Sending…" else "Send invitation")
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = onEdit, modifier = Modifier.weight(1f)) { Text("Edit Guild") }
-                            OutlinedButton(onClick = onDisband, modifier = Modifier.weight(1f)) { Text("Disband") }
+                            CoolanasGlassOutlinedButton(onClick = onEdit, modifier = Modifier.weight(1f)) { Text("Edit Guild") }
+                            CoolanasGlassOutlinedButton(onClick = onDisband, modifier = Modifier.weight(1f)) { Text("Disband") }
                         }
                     } else {
-                        OutlinedButton(onClick = onLeave, modifier = Modifier.fillMaxWidth()) { Text("Leave Guild") }
+                        CoolanasGlassOutlinedButton(onClick = onLeave, modifier = Modifier.fillMaxWidth()) { Text("Leave Guild") }
                     }
                 }
             }
@@ -1102,8 +1111,8 @@ private fun GuildQuickLinks(onBazaar: () -> Unit, onInvitations: () -> Unit, onS
 @Composable
 private fun GuildQuickLink(title: String, subtitle: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
-        modifier = modifier.clickable(onClick = onClick), shape = RoundedCornerShape(15.dp),
-        color = GuildSurface, border = androidx.compose.foundation.BorderStroke(1.dp, GuildBorder)
+        modifier = modifier.coolanasGlassClickable(shape = RoundedCornerShape(15.dp), onClick = onClick), shape = RoundedCornerShape(15.dp),
+        color = Color.Transparent, border = androidx.compose.foundation.BorderStroke(1.dp, GuildBorder)
     ) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = GuildText, maxLines = 1)
@@ -1115,8 +1124,8 @@ private fun GuildQuickLink(title: String, subtitle: String, onClick: () -> Unit,
 @Composable
 private fun GuildHeroCard(guild: GuildData, onClick: () -> Unit) {
     Surface(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick), shape = RoundedCornerShape(20.dp),
-        color = GuildSurface, border = androidx.compose.foundation.BorderStroke(1.dp, GuildBorder)
+        modifier = Modifier.fillMaxWidth().coolanasGlassClickable(shape = RoundedCornerShape(20.dp), onClick = onClick), shape = RoundedCornerShape(20.dp),
+        color = Color.Transparent, border = androidx.compose.foundation.BorderStroke(1.dp, GuildBorder)
     ) {
         Column {
             GuildRemoteImage(guild.bannerUrl, Modifier.fillMaxWidth().height(100.dp), "Guild banner")
@@ -1223,7 +1232,7 @@ private fun GuildChatContent(
                 colors = guildTextFieldColors()
             )
             Surface(
-                modifier = Modifier.size(46.dp).clip(CircleShape).clickable(enabled = draft.isNotBlank() && !sending, onClick = onSend),
+                modifier = Modifier.size(46.dp).coolanasGlassClickable(shape = CircleShape, enabled = draft.isNotBlank() && !sending, tint = GuildBlue, onClick = onSend),
                 shape = CircleShape, color = if (draft.isNotBlank() && !sending) GuildBlue else Color(0xFFB7C3D3)
             ) {
                 Box(contentAlignment = Alignment.Center) { Text("➤", color = Color.White, fontSize = 20.sp) }
@@ -1267,10 +1276,9 @@ private fun GuildBazaarContent(
                                 Text(item.description.orEmpty(), color = GuildMuted, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                             Spacer(Modifier.width(6.dp))
-                            Button(
+                            CoolanasGlassButton(
                                 onClick = { onJoin(item) }, enabled = !busy,
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                                colors = guildButtonColors()
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
                             ) { Text("Join", fontSize = 11.sp) }
                         }
                     }
@@ -1286,12 +1294,12 @@ private fun GuildBazaarContent(
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
-                TextButton(onClick = onPrevious, enabled = page > 1) { Text("Previous") }
+                CoolanasGlassTextButton(onClick = onPrevious, enabled = page > 1) { Text("Previous") }
                 Text("Page $page", color = GuildMuted, fontSize = 11.sp)
-                TextButton(onClick = onNext, enabled = totalCount > 0 && page * 10 < totalCount) { Text("Next") }
+                CoolanasGlassTextButton(onClick = onNext, enabled = totalCount > 0 && page * 10 < totalCount) { Text("Next") }
             }
         }
-        OutlinedButton(onClick = onCreate, modifier = Modifier.fillMaxWidth()) { Text("Create your own Guild") }
+        CoolanasGlassOutlinedButton(onClick = onCreate, modifier = Modifier.fillMaxWidth()) { Text("Create your own Guild") }
     }
 }
 
@@ -1384,8 +1392,8 @@ private fun GuildInvitationsContent(
                             }
                             if (!outgoingTab) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Button(onClick = { onRespond(invite, true) }, enabled = !busy, modifier = Modifier.weight(1f), colors = guildButtonColors()) { Text("Accept") }
-                                    OutlinedButton(onClick = { onRespond(invite, false) }, enabled = !busy, modifier = Modifier.weight(1f)) { Text("Decline") }
+                                    CoolanasGlassButton(onClick = { onRespond(invite, true) }, enabled = !busy, modifier = Modifier.weight(1f)) { Text("Accept") }
+                                    CoolanasGlassOutlinedButton(onClick = { onRespond(invite, false) }, enabled = !busy, modifier = Modifier.weight(1f)) { Text("Decline") }
                                 }
                             } else {
                                 Text("Pending", color = GuildMuted, fontSize = 11.sp)
@@ -1438,8 +1446,8 @@ private fun GuildEditorContent(
                     Text("Customise your Guild", color = GuildMuted, fontSize = 12.sp)
                     Text("Banner (optional)", color = GuildText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     Surface(
-                        modifier = Modifier.fillMaxWidth().height(112.dp).clickable(onClick = onBanner),
-                        shape = RoundedCornerShape(17.dp), color = Color(0xFFDCE7F6)
+                        modifier = Modifier.fillMaxWidth().height(112.dp).coolanasGlassClickable(shape = RoundedCornerShape(17.dp), onClick = onBanner),
+                        shape = RoundedCornerShape(17.dp), color = Color.Transparent
                     ) {
                         Box {
                             GuildRemoteImage(bannerUrl, Modifier.fillMaxSize(), "Choose a banner")
@@ -1451,7 +1459,7 @@ private fun GuildEditorContent(
                     Text("Guild picture", color = GuildText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         GuildAvatar(pictureUrl, name.ifBlank { "Guild" }, 78.dp, colour)
-                        OutlinedButton(onClick = onPicture) { Text("Choose picture") }
+                        CoolanasGlassOutlinedButton(onClick = onPicture) { Text("Choose picture") }
                     }
                     Text("Accent colour", color = GuildText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1499,11 +1507,11 @@ private fun GuildEditorContent(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
             if (isEdit) {
-                OutlinedButton(onClick = onBack, modifier = Modifier.weight(1f), enabled = !busy) { Text("Cancel") }
-                Button(onClick = onSave, modifier = Modifier.weight(1f), enabled = !busy, colors = guildButtonColors()) { Text(if (busy) "Saving…" else "Save changes") }
+                CoolanasGlassOutlinedButton(onClick = onBack, modifier = Modifier.weight(1f), enabled = !busy) { Text("Cancel") }
+                CoolanasGlassButton(onClick = onSave, modifier = Modifier.weight(1f), enabled = !busy) { Text(if (busy) "Saving…" else "Save changes") }
             } else {
-                if (step > 1) OutlinedButton(onClick = onBack, modifier = Modifier.weight(1f), enabled = !busy) { Text("Back") }
-                Button(onClick = onNext, modifier = Modifier.weight(1f), enabled = !busy, colors = guildButtonColors()) {
+                if (step > 1) CoolanasGlassOutlinedButton(onClick = onBack, modifier = Modifier.weight(1f), enabled = !busy) { Text("Back") }
+                CoolanasGlassButton(onClick = onNext, modifier = Modifier.weight(1f), enabled = !busy) {
                     Text(when { busy -> "Saving…"; step == 4 -> "Create Guild"; else -> "Next" })
                 }
             }
@@ -1540,7 +1548,7 @@ private fun GuildPrivacyOption(title: String, description: String, value: Boolea
 @Composable
 private fun GuildSubHeader(title: String, subtitle: String, onBack: () -> Unit, action: String? = null, onAction: (() -> Unit)? = null) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(bottom = 9.dp)) {
-        Surface(Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onBack), shape = CircleShape, color = GuildSurface) {
+        Surface(Modifier.size(36.dp).coolanasGlassClickable(shape = CircleShape, onClick = onBack), shape = CircleShape, color = Color.Transparent) {
             Box(contentAlignment = Alignment.Center) { Text("‹", fontSize = 27.sp, color = GuildText) }
         }
         Spacer(Modifier.width(10.dp))
@@ -1549,7 +1557,7 @@ private fun GuildSubHeader(title: String, subtitle: String, onBack: () -> Unit, 
             Text(subtitle, color = GuildMuted, fontSize = 11.sp)
         }
         if (action != null && onAction != null) {
-            Surface(Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onAction), shape = CircleShape, color = GuildSurface) {
+            Surface(Modifier.size(36.dp).coolanasGlassClickable(shape = CircleShape, onClick = onAction), shape = CircleShape, color = Color.Transparent) {
                 Box(contentAlignment = Alignment.Center) { Text(action, color = GuildMuted, fontSize = 19.sp) }
             }
         }
@@ -1558,7 +1566,7 @@ private fun GuildSubHeader(title: String, subtitle: String, onBack: () -> Unit, 
 
 @Composable
 private fun GuildTab(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Surface(modifier = modifier.clip(RoundedCornerShape(22.dp)).clickable(onClick = onClick), color = if (selected) GuildBlueSoft else Color.Transparent, shape = RoundedCornerShape(22.dp)) {
+    Surface(modifier = modifier.coolanasGlassClickable(shape = RoundedCornerShape(22.dp), opacityMultiplier = if (selected) 1.15f else 0.75f, onClick = onClick), color = if (selected) GuildBlueSoft.copy(alpha = 0.18f) else Color.Transparent, shape = RoundedCornerShape(22.dp)) {
         Box(Modifier.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
             Text(label, color = if (selected) GuildBlue else GuildMuted, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, fontSize = 11.sp)
         }
@@ -1567,7 +1575,7 @@ private fun GuildTab(label: String, selected: Boolean, modifier: Modifier = Modi
 
 @Composable
 private fun GuildRoundAction(symbol: String, description: String, onClick: () -> Unit) {
-    Surface(Modifier.size(38.dp).clip(CircleShape).clickable(onClick = onClick), shape = CircleShape, color = GuildBlueSoft) {
+    Surface(Modifier.size(38.dp).coolanasGlassClickable(shape = CircleShape, onClick = onClick), shape = CircleShape, color = Color.Transparent) {
         Box(contentAlignment = Alignment.Center) { Text(symbol, color = GuildBlue, fontSize = 24.sp) }
     }
 }

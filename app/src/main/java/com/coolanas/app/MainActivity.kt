@@ -195,8 +195,7 @@ class MainActivity : ComponentActivity() {
                             Spacer(Modifier.height(36.dp))
                             Surface(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .noRippleClickable {
+                                    .coolanasGlassClickable(shape = RoundedCornerShape(12.dp)) {
                                         if (!isStartingLogin) {
                                             isStartingLogin = true
                                             errorLog = null
@@ -214,7 +213,7 @@ class MainActivity : ComponentActivity() {
                                             }
                                         }
                                     },
-                                color = MaterialTheme.colorScheme.primary,
+                                color = Color.Transparent,
                                 contentColor = MaterialTheme.colorScheme.onPrimary,
                                 shape = RoundedCornerShape(12.dp)
                             ) {

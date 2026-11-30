@@ -152,8 +152,8 @@ fun StudyAnalyticsScreen(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
                     .size(42.dp)
-                    .noRippleClickable(onBack),
-                color = MaterialTheme.colorScheme.surface,
+                    .coolanasGlassClickable(shape = CircleShape, onClick = onBack),
+                color = Color.Transparent,
                 shape = CircleShape,
                 border = androidx.compose.foundation.BorderStroke(
                     1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
@@ -188,9 +188,9 @@ fun StudyAnalyticsScreen(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .size(42.dp)
-                    .noRippleClickable(onProfileClick),
+                    .coolanasGlassClickable(shape = CircleShape, onClick = onProfileClick),
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.surface,
+                color = Color.Transparent,
                 border = androidx.compose.foundation.BorderStroke(
                     1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
                 )
@@ -300,7 +300,7 @@ private fun AnalyticsSegmentedControl(
             listOf(AnalyticsSection.Monthly, AnalyticsSection.Calendar).forEach { item ->
                 val selected = item == section
                 Surface(
-                    modifier = Modifier.weight(1f).fillMaxSize().noRippleClickable { onSelect(item) },
+                    modifier = Modifier.weight(1f).fillMaxSize().coolanasGlassClickable(shape = RoundedCornerShape(23.dp), onClick = { onSelect(item) }),
                     shape = RoundedCornerShape(23.dp),
                     color = if (selected) Color(0xFFDCE9FF) else Color.Transparent
                 ) {
@@ -636,7 +636,7 @@ private fun CalendarGrid(
                                 }
                                 .clip(RoundedCornerShape(11.dp))
                                 .background(if (selected) Color(0xFFDCE9FF) else background)
-                                .noRippleClickable { onDateSelected(date) }
+                                .coolanasGlassClickable(shape = RoundedCornerShape(14.dp), onClick = { onDateSelected(date) })
                                 .padding(top = 7.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
