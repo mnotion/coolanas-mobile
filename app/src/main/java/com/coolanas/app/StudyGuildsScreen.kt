@@ -315,7 +315,8 @@ fun StudyGuildsScreen(
 ) {
     val context = LocalContext.current
     val hostActivity = remember(context) { context.findHostActivity() }
-    val isImeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val imeBottomPx = WindowInsets.ime.getBottom(LocalDensity.current)
+    val imeBottomDp = with(LocalDensity.current) { imeBottomPx.toDp() }
     val scope = rememberCoroutineScope()
     var page by remember(userId) { mutableStateOf(GuildPage.Home) }
     var guild by remember(userId) { mutableStateOf<GuildData?>(null) }
@@ -738,9 +739,13 @@ fun StudyGuildsScreen(
     val members = currentGuild?.members.orEmpty()
 
     val joinedHomeLayout = page == GuildPage.Home && currentGuild != null
-    // Let imePadding own the keyboard transition. A second animated bottom
-    // reserve was moving the chat viewport at the same time and caused visible jumps.
-    val joinedHomeBottomReserve = if (joinedHomeLayout && !isImeVisible) 100.dp else 0.dp
+    // Keep the navigation clearance synchronized with the real IME animation:
+    // as the keyboard rises, this reserve shrinks by the same amount.
+    val joinedHomeBottomReserve = if (joinedHomeLayout) {
+        (100.dp - imeBottomDp).coerceAtLeast(0.dp)
+    } else {
+        0.dp
+    }
     val joinedHomeDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val joinedHomeGridBackground = if (joinedHomeDark) Color(0xFF222222) else Color(0xFFF0F0F0)
     val joinedHomeGridLine = if (joinedHomeDark) {
