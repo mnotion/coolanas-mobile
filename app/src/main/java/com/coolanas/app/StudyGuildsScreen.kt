@@ -1171,13 +1171,21 @@ private fun GuildChatContent(
                     }
                     Column(Modifier.widthIn(max = 280.dp), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
                         if (!mine) Text(sender?.username ?: "Guild member", fontSize = 10.sp, color = GuildText, fontWeight = FontWeight.Bold)
+                        val bubbleShape = RoundedCornerShape(
+                            topStart = 15.dp, topEnd = 15.dp,
+                            bottomStart = if (mine) 15.dp else 4.dp,
+                            bottomEnd = if (mine) 4.dp else 15.dp
+                        )
                         Surface(
-                            shape = RoundedCornerShape(
-                                topStart = 15.dp, topEnd = 15.dp,
-                                bottomStart = if (mine) 15.dp else 4.dp,
-                                bottomEnd = if (mine) 4.dp else 15.dp
+                            modifier = Modifier.coolanasLiquidGlass(
+                                shape = bubbleShape,
+                                tint = if (mine) GuildBlue.copy(alpha = 0.82f)
+                                    else Color(0xFFE8ECF3).copy(alpha = 0.72f),
+                                opacityMultiplier = 1.35f,
+                                profile = CoolanasGlassProfile.Control
                             ),
-                            color = if (mine) Color(0xFFD8E9FF) else Color(0xFFE8ECF3)
+                            shape = bubbleShape,
+                            color = Color.Transparent
                         ) {
                             Text(message.body, modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp), color = GuildText, fontSize = 13.sp)
                         }
@@ -1188,18 +1196,34 @@ private fun GuildChatContent(
         }
         if (!error.isNullOrBlank()) Text(guildErrorForDisplay(error).orEmpty(), color = Color(0xFFB42318), fontSize = 11.sp, modifier = Modifier.padding(vertical = 4.dp))
         Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.fillMaxWidth()
+                .padding(top = 8.dp, bottom = 4.dp)
+                .coolanasLiquidGlass(
+                    shape = RoundedCornerShape(28.dp),
+                    opacityMultiplier = 1.22f,
+                    profile = CoolanasGlassProfile.Panel
+                )
+                .padding(start = 12.dp, end = 5.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             OutlinedTextField(
                 value = draft, onValueChange = onDraftChange, modifier = Modifier.weight(1f),
                 placeholder = { Text("Write a message…") }, maxLines = 4,
-                shape = RoundedCornerShape(24.dp), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
-                colors = guildTextFieldColors()
+                shape = RoundedCornerShape(22.dp), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
+                colors = guildComposerTextFieldColors()
             )
+            val sendTint = if (draft.isNotBlank() && !sending) GuildBlue else Color(0xFFB7C3D3)
             Surface(
-                modifier = Modifier.size(46.dp).coolanasGlassClickable(shape = CircleShape, enabled = draft.isNotBlank() && !sending, tint = GuildBlue, onClick = onSend),
-                shape = CircleShape, color = if (draft.isNotBlank() && !sending) GuildBlue else Color(0xFFB7C3D3)
+                modifier = Modifier.size(44.dp).coolanasGlassClickable(
+                    shape = CircleShape,
+                    enabled = draft.isNotBlank() && !sending,
+                    tint = sendTint.copy(alpha = 0.86f),
+                    opacityMultiplier = 1.18f,
+                    onClick = onSend
+                ),
+                shape = CircleShape,
+                color = Color.Transparent
             ) {
                 Box(contentAlignment = Alignment.Center) { Text("➤", color = Color.White, fontSize = 20.sp) }
             }
@@ -1676,6 +1700,19 @@ internal fun GuildRemoteImage(
 private fun guildButtonColors() = ButtonDefaults.buttonColors(
     containerColor = GuildBlue, contentColor = Color.White,
     disabledContainerColor = Color(0xFFB8C9E1), disabledContentColor = Color.White
+)
+
+@Composable
+private fun guildComposerTextFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = Color.Transparent,
+    unfocusedBorderColor = Color.Transparent,
+    focusedContainerColor = Color.Transparent,
+    unfocusedContainerColor = Color.Transparent,
+    focusedTextColor = GuildText,
+    unfocusedTextColor = GuildText,
+    focusedPlaceholderColor = GuildMuted,
+    unfocusedPlaceholderColor = GuildMuted,
+    cursorColor = GuildBlue
 )
 
 @Composable

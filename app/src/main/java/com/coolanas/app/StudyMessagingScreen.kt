@@ -2,6 +2,16 @@ package com.coolanas.app
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -177,6 +187,19 @@ private fun messagingFieldColors() = OutlinedTextFieldDefaults.colors(
     unfocusedContainerColor = MessagingPalette.field,
     focusedBorderColor = MessagingPalette.blue,
     unfocusedBorderColor = MessagingPalette.outline,
+    focusedPlaceholderColor = MessagingPalette.secondary,
+    unfocusedPlaceholderColor = MessagingPalette.secondary,
+    cursorColor = MessagingPalette.blue
+)
+
+@Composable
+private fun messagingComposerColors() = OutlinedTextFieldDefaults.colors(
+    focusedTextColor = MessagingPalette.text,
+    unfocusedTextColor = MessagingPalette.text,
+    focusedContainerColor = Color.Transparent,
+    unfocusedContainerColor = Color.Transparent,
+    focusedBorderColor = Color.Transparent,
+    unfocusedBorderColor = Color.Transparent,
     focusedPlaceholderColor = MessagingPalette.secondary,
     unfocusedPlaceholderColor = MessagingPalette.secondary,
     cursorColor = MessagingPalette.blue
@@ -495,11 +518,22 @@ fun StudyMessagingScreen(userId: String) {
                     items(messages, key = { it.id }) { message ->
                         val mine = message.senderId == userId
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start, verticalAlignment = Alignment.Bottom) {
+                            val bubbleShape = RoundedCornerShape(
+                                topStart = 17.dp,
+                                topEnd = 17.dp,
+                                bottomEnd = if (mine) 5.dp else 17.dp,
+                                bottomStart = if (mine) 17.dp else 5.dp
+                            )
                             Column(
-                                modifier = Modifier.fillMaxWidth(0.76f).background(
-                                    if (mine) MessagingPalette.blueSoft else MessagingPalette.incomingBubble,
-                                    RoundedCornerShape(topStart = 17.dp, topEnd = 17.dp, bottomEnd = if (mine) 5.dp else 17.dp, bottomStart = if (mine) 17.dp else 5.dp)
-                                ).padding(horizontal = 14.dp, vertical = 11.dp)
+                                modifier = Modifier.fillMaxWidth(0.76f)
+                                    .coolanasLiquidGlass(
+                                        shape = bubbleShape,
+                                        tint = if (mine) MessagingPalette.blue.copy(alpha = 0.82f)
+                                            else MessagingPalette.incomingBubble,
+                                        opacityMultiplier = 1.35f,
+                                        profile = CoolanasGlassProfile.Control
+                                    )
+                                    .padding(horizontal = 14.dp, vertical = 11.dp)
                             ) {
                                 Text(message.messageText(), color = MessagingPalette.text, fontSize = 15.sp, lineHeight = 21.sp)
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
@@ -521,7 +555,17 @@ fun StudyMessagingScreen(userId: String) {
                         }
                     }
                 }
-                Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    Modifier.fillMaxWidth()
+                        .coolanasLiquidGlass(
+                            shape = RoundedCornerShape(28.dp),
+                            opacityMultiplier = 1.22f,
+                            profile = CoolanasGlassProfile.Panel
+                        )
+                        .padding(start = 12.dp, end = 5.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     OutlinedTextField(
                         value = draft,
                         onValueChange = { value ->
@@ -540,10 +584,16 @@ fun StudyMessagingScreen(userId: String) {
                         modifier = Modifier.weight(1f).heightIn(min = 52.dp, max = 112.dp),
                         placeholder = { Text("Write a message…") },
                         maxLines = 4,
-                        shape = RoundedCornerShape(24.dp),
-                        colors = messagingFieldColors()
+                        shape = RoundedCornerShape(22.dp),
+                        colors = messagingComposerColors()
                     )
-                    Surface(Modifier.size(48.dp).coolanasGlassClickable(shape = CircleShape, tint = MessagingPalette.blue, opacityMultiplier = 1.2f) {
+                    val sendTint = if (draft.isNotBlank() && !sending) MessagingPalette.blue else Color(0xFFB7C2D1)
+                    Surface(Modifier.size(44.dp).coolanasGlassClickable(
+                        shape = CircleShape,
+                        enabled = draft.isNotBlank() && !sending,
+                        tint = sendTint.copy(alpha = 0.86f),
+                        opacityMultiplier = 1.18f
+                    ) {
                         val outgoing = draft.trim()
                         val activeConversation = conversationId
                         typingHeartbeat?.cancel()
@@ -578,12 +628,45 @@ fun StudyMessagingScreen(userId: String) {
                                 } finally { sending = false }
                             }
                         }
-                    }, shape = CircleShape, color = if (draft.isNotBlank() && !sending) MessagingPalette.blue else Color(0xFFB7C2D1)) {
+                    }, shape = CircleShape, color = Color.Transparent) {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("➤", color = Color.White, fontSize = 21.sp) }
                     }
                 }
             }
-        } else if (addFriendMode) {
+        } else {
+            AnimatedContent(
+                targetState = addFriendMode,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                transitionSpec = {
+                    (fadeIn(tween(170)) +
+                        scaleIn(
+                            initialScale = 0.82f,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioLowBouncy,
+                                stiffness = Spring.StiffnessMediumLow
+                            )
+                        ) +
+                        slideInVertically(
+                            initialOffsetY = { it / 14 },
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioLowBouncy,
+                                stiffness = Spring.StiffnessMediumLow
+                            )
+                        )) togetherWith
+                        (fadeOut(tween(110)) +
+                            scaleOut(
+                                targetScale = 0.90f,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                    stiffness = Spring.StiffnessMedium
+                                )
+                            ) +
+                            slideOutVertically(targetOffsetY = { -it / 18 }, animationSpec = tween(110)))
+                },
+                label = "new-message-gooey-transition"
+            ) { showAddFriend ->
+                if (showAddFriend) {
+                    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("‹", modifier = Modifier.coolanasGlassClickable(shape = RoundedCornerShape(9.dp)) { addFriendMode = false }.padding(end = 12.dp), color = MessagingPalette.blue, fontSize = 30.sp)
                 Text("Add friend", modifier = Modifier.weight(1f), color = MessagingPalette.text, fontSize = 23.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
@@ -690,7 +773,9 @@ fun StudyMessagingScreen(userId: String) {
                     }
                 }
             }
-        } else {
+                    }
+                } else {
+                    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Messages", color = MessagingPalette.text, fontSize = 25.sp, fontWeight = FontWeight.Bold)
@@ -767,6 +852,9 @@ fun StudyMessagingScreen(userId: String) {
                                 Text(if (unread > 9) "9+" else unread.toString(), Modifier.padding(horizontal = 6.dp, vertical = 3.dp), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                             }
                         }
+                    }
+                }
+                    }
                     }
                 }
             }

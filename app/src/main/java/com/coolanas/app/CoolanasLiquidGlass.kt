@@ -32,6 +32,9 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -41,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -110,6 +114,7 @@ data class CoolanasGlassSettings(
 
 val LocalCoolanasGlassBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 val LocalCoolanasGlassSettings = staticCompositionLocalOf { CoolanasGlassSettings() }
+private val LocalCoolanasGlassBackdropRevision = staticCompositionLocalOf<State<Int>> { mutableIntStateOf(0) }
 
 enum class CoolanasGlassProfile {
     Panel,
@@ -121,10 +126,13 @@ enum class CoolanasGlassProfile {
 fun CoolanasGlassHost(
     settings: CoolanasGlassSettings,
     modifier: Modifier = Modifier,
+    backdropRefreshKey: Any? = Unit,
     backdropContent: @Composable BoxScope.() -> Unit,
     content: @Composable BoxScope.() -> Unit
 ) {
     val backdrop = rememberLayerBackdrop()
+    val backdropRevision = remember { mutableIntStateOf(0) }
+    LaunchedEffect(backdropRefreshKey) { backdropRevision.intValue++ }
     Box(modifier) {
         Box(
             Modifier.fillMaxSize().layerBackdrop(backdrop),
@@ -132,7 +140,8 @@ fun CoolanasGlassHost(
         )
         CompositionLocalProvider(
             LocalCoolanasGlassBackdrop provides backdrop,
-            LocalCoolanasGlassSettings provides settings
+            LocalCoolanasGlassSettings provides settings,
+            LocalCoolanasGlassBackdropRevision provides backdropRevision
         ) {
             Box(Modifier.fillMaxSize(), content = content)
         }
@@ -163,7 +172,14 @@ fun Modifier.coolanasLiquidGlass(
             .border(1.dp, (if (dark) Color.White else Color(0xFF75849A)).copy(alpha = 0.20f), shape)
     }
 
-    return this.drawBackdrop(
+    val backdropRevision = LocalCoolanasGlassBackdropRevision.current
+    return this.drawWithContent {
+        // drawBackdrop caches its own render layer; explicitly invalidate it when the
+        // source composition changes, rather than waiting for a press to redraw it.
+        val observedRevision = backdropRevision.value
+        if (observedRevision == Int.MIN_VALUE) drawRect(Color.Transparent)
+        drawContent()
+    }.drawBackdrop(
         backdrop = backdrop,
         shape = { shape },
         effects = {
