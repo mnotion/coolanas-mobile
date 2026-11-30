@@ -159,40 +159,46 @@ internal fun GuildJoinedHomeContent(
             }
     }
 
+    var userHasScrolledUp by remember(guild.id) { mutableStateOf(false) }
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress to listState.canScrollForward }
+            .distinctUntilChanged()
+            .collect { (isScrolling, canScrollForward) ->
+                // Keep the user's intent across incoming inserts. A new message can make
+                // canScrollForward true without the user having moved the list.
+                if (isScrolling || !canScrollForward) {
+                    userHasScrolledUp = canScrollForward
+                }
+            }
+    }
+
     var initialScrollDone by remember(guild.id) { mutableStateOf(false) }
-    LaunchedEffect(guild.id, messagesLoaded, messages.size) {
+    var lastHandledMessageId by remember(guild.id) { mutableStateOf<String?>(null) }
+    LaunchedEffect(guild.id, messagesLoaded, messages.lastOrNull()?.id) {
         if (!messagesLoaded) return@LaunchedEffect
-        val layout = listState.layoutInfo
-        val lastVisible = layout.visibleItemsInfo.lastOrNull()?.index ?: -1
-        val atBottom = !initialScrollDone || lastVisible >= layout.totalItemsCount - 3
-        if (messages.isNotEmpty() && atBottom) {
-            listState.animateScrollToItem(messages.lastIndex)
+        val latestMessage = messages.lastOrNull()
+        val targetIndex = messages.lastIndex + if (loadingOlder) 1 else 0
+
+        if (!initialScrollDone) {
+            lastHandledMessageId = latestMessage?.id
+            initialScrollDone = true
+            if (messages.isNotEmpty()) {
+                listState.scrollToItem(targetIndex)
+            }
+            return@LaunchedEffect
         }
-        initialScrollDone = true
+
+        if (latestMessage != null && latestMessage.id != lastHandledMessageId) {
+            lastHandledMessageId = latestMessage.id
+            // Always follow a message sent by this user. Follow incoming messages only
+            // when the user was already at the bottom of the conversation.
+            if (latestMessage.senderId == currentUserId || !userHasScrolledUp) {
+                listState.animateScrollToItem(targetIndex)
+            }
+        }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        GuildMobileControlRow(
-            elapsedMs = elapsedMs,
-            surface = surface,
-            foreground = foreground,
-            muted = muted,
-            outline = outline,
-            onPlayTimer = onPlayTimer,
-            channelMenuExpanded = channelMenuExpanded,
-            onChannelMenuChange = { channelMenuExpanded = it },
-            toolsMenuExpanded = toolsMenuExpanded,
-            onToolsMenuChange = { toolsMenuExpanded = it },
-            onOpenBazaar = onOpenBazaar,
-            onOpenInvitations = onOpenInvitations,
-            onOpenStudyingNow = onOpenStudyingNow,
-            onInvite = { inviteDialogOpen = true },
-            onEditGuild = onEditGuild,
-            onLeaveGuild = onLeaveGuild,
-            onDisbandGuild = onDisbandGuild,
-            isOwner = isOwner
-        )
-
         BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
@@ -206,15 +212,14 @@ internal fun GuildJoinedHomeContent(
                     .drawWithContent {
                         drawContent()
                         if (size.height > 0f) {
-                            val topFadeEnd = (30.dp.toPx() / size.height).coerceIn(0.02f, 0.20f)
-                            val bottomFadeStart = (1f - 104.dp.toPx() / size.height)
-                                .coerceIn(topFadeEnd, 0.98f)
+                            // The list now extends behind the timer controls, so this fade
+                            // is anchored to the top of the screen rather than below the controls.
+                            val topFadeEnd = (170.dp.toPx() / size.height).coerceIn(0.08f, 0.48f)
                             drawRect(
                                 brush = Brush.verticalGradient(
                                     0f to Color.Transparent,
                                     topFadeEnd to Color.White,
-                                    bottomFadeStart to Color.White,
-                                    1f to Color.Transparent,
+                                    1f to Color.White,
                                     startY = 0f,
                                     endY = size.height
                                 ),
@@ -223,7 +228,12 @@ internal fun GuildJoinedHomeContent(
                         }
                     },
                 state = listState,
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
+                contentPadding = PaddingValues(
+                    start = 14.dp,
+                    top = 90.dp,
+                    end = 14.dp,
+                    bottom = 14.dp
+                ),
                 verticalArrangement = Arrangement.spacedBy(0.dp)
             ) {
                 if (loadingOlder) {
@@ -285,6 +295,29 @@ internal fun GuildJoinedHomeContent(
                         showTimestamp = showTimestamp
                     )
                 }
+            }
+
+            Box(Modifier.align(Alignment.TopCenter)) {
+                GuildMobileControlRow(
+                    elapsedMs = elapsedMs,
+                    surface = surface,
+                    foreground = foreground,
+                    muted = muted,
+                    outline = outline,
+                    onPlayTimer = onPlayTimer,
+                    channelMenuExpanded = channelMenuExpanded,
+                    onChannelMenuChange = { channelMenuExpanded = it },
+                    toolsMenuExpanded = toolsMenuExpanded,
+                    onToolsMenuChange = { toolsMenuExpanded = it },
+                    onOpenBazaar = onOpenBazaar,
+                    onOpenInvitations = onOpenInvitations,
+                    onOpenStudyingNow = onOpenStudyingNow,
+                    onInvite = { inviteDialogOpen = true },
+                    onEditGuild = onEditGuild,
+                    onLeaveGuild = onLeaveGuild,
+                    onDisbandGuild = onDisbandGuild,
+                    isOwner = isOwner
+                )
             }
         }
 
