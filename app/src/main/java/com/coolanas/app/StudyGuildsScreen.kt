@@ -748,9 +748,9 @@ fun StudyGuildsScreen(
     val joinedHomeDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val joinedHomeGridBackground = if (joinedHomeDark) Color(0xFF222222) else Color.White
     val joinedHomeGridLine = if (joinedHomeDark) {
-        Color.White.copy(alpha = 0.035f)
+        Color.White.copy(alpha = 0.07f)
     } else {
-        Color(0xFF505050).copy(alpha = 0.045f)
+        Color(0xFF505050).copy(alpha = 0.09f)
     }
 
     SideEffect {
@@ -777,7 +777,7 @@ fun StudyGuildsScreen(
             .then(
                 if (joinedHomeLayout) {
                     Modifier.drawBehind {
-                        val spacing = 8.dp.toPx()
+                        val spacing = 16.dp.toPx()
                         val strokeWidth = 1.dp.toPx()
                         var x = 0f
                         while (x <= size.width) {
