@@ -13,7 +13,9 @@ import android.util.Log
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,6 +24,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -182,11 +186,36 @@ class MainActivity : ComponentActivity() {
                             }
                         )
                     } else {
-                        Column(
-                            modifier = Modifier.fillMaxSize().padding(28.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                        ) {
+                        val loginGlassSettings = remember {
+                            CoolanasGlassSettings.load(applicationContext)
+                        }
+                        CoolanasGlassHost(
+                            settings = loginGlassSettings,
+                            modifier = Modifier.fillMaxSize(),
+                            backdropContent = {
+                                val dark = isSystemInDarkTheme()
+                                Box(
+                                    Modifier.fillMaxSize().background(
+                                        Brush.linearGradient(
+                                            if (dark) listOf(
+                                                Color(0xFF08111F),
+                                                Color(0xFF182B48),
+                                                Color(0xFF241B35)
+                                            ) else listOf(
+                                                Color(0xFFF4F8FF),
+                                                Color(0xFFDCEBFC),
+                                                Color(0xFFEDE4FA)
+                                            )
+                                        )
+                                    )
+                                )
+                            },
+                            content = {
+                                Column(
+                                    modifier = Modifier.fillMaxSize().padding(28.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                ) {
                             Text(
                                 text = "Coolanas",
                                 fontSize = 34.sp,
@@ -239,12 +268,13 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             }
-                        }
+                                }
+                            }
+                        )
                     }
                 }
             }
         }
-    }
 
     override fun onStart() {
         super.onStart()
