@@ -544,6 +544,10 @@ fun StudyDashboardScreen(
                 Modifier.fillMaxSize().background(
                     Brush.linearGradient(
                         colors = when {
+                            activePage == DashboardPage.Guilds && darkMode ->
+                                listOf(Color(0xFF141E30), Color(0xFF182941), Color(0xFF1B243A))
+                            activePage == DashboardPage.Guilds ->
+                                listOf(Color(0xFFE7EFFA), Color(0xFFE3ECF8), Color(0xFFF0EAF9))
                             timerRunning -> listOf(Color(0xFF070A12), Color(0xFF171322), Color(0xFF0B1A20))
                             timerPaused -> listOf(animatedBackground, Color(0xFFE8EAF4), Color(0xFFEDE4F6))
                             darkMode -> listOf(Color(0xFF0C1423), Color(0xFF17243A), Color(0xFF171827))
@@ -585,6 +589,25 @@ fun StudyDashboardScreen(
                                 radius = max(size.width, size.height) * 0.58f
                             )
                         )
+                    }
+                    if (activePage == DashboardPage.Guilds) {
+                        val spacing = 28.dp.toPx()
+                        val lineColour = if (darkMode) {
+                            Color.White.copy(alpha = 0.07f)
+                        } else {
+                            Color(0xFF505050).copy(alpha = 0.12f)
+                        }
+                        val strokeWidth = 1.dp.toPx()
+                        var x = 0f
+                        while (x <= size.width) {
+                            drawLine(lineColour, Offset(x, 0f), Offset(x, size.height), strokeWidth)
+                            x += spacing
+                        }
+                        var y = 0f
+                        while (y <= size.height) {
+                            drawLine(lineColour, Offset(0f, y), Offset(size.width, y), strokeWidth)
+                            y += spacing
+                        }
                     }
                 }
             }
@@ -721,7 +744,7 @@ fun StudyDashboardScreen(
                     .coolanasLiquidGlass(shape = RoundedCornerShape(22.dp), opacityMultiplier = 1.20f),
                 shape = RoundedCornerShape(22.dp),
                 color = Color.Transparent,
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = if (darkMode) 0.20f else 0.56f)),
+                border = androidx.compose.foundation.BorderStroke(0.8.dp, Color.White.copy(alpha = if (darkMode) 0.14f else 0.30f)),
                 tonalElevation = 0.dp
             ) {
                 Box(
@@ -1136,8 +1159,7 @@ private fun TimerControlButton(
         shape = CircleShape,
         color = Color.Transparent,
         border = androidx.compose.foundation.BorderStroke(
-            1.dp,
-            if (icon == TimerControlIcon.Play || icon == TimerControlIcon.Pause) background else Color(0xFFDADADA)
+            0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.52f)
         )
     ) {
         Canvas(Modifier.padding(if (icon == TimerControlIcon.Play) 14.dp else 12.dp)) {

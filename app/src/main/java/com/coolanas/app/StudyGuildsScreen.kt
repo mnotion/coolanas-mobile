@@ -27,13 +27,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -762,14 +759,6 @@ fun StudyGuildsScreen(
     } else {
         0.dp
     }
-    val joinedHomeDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val joinedHomeGridBackground = if (joinedHomeDark) Color(0xFF141E30) else Color(0xFFE7EFFA)
-    val joinedHomeGridLine = if (joinedHomeDark) {
-        Color.White.copy(alpha = 0.07f)
-    } else {
-        Color(0xFF505050).copy(alpha = 0.12f)
-    }
-
     SideEffect {
         val fullscreen = WindowManager.LayoutParams.FLAG_FULLSCREEN
         if (joinedHomeLayout) {
@@ -787,43 +776,7 @@ fun StudyGuildsScreen(
         }
     }
 
-    val guildGlassBackdrop = rememberLayerBackdrop()
     Box(Modifier.fillMaxSize()) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(if (joinedHomeLayout) joinedHomeGridBackground else Color.Transparent)
-                .then(
-                    if (joinedHomeLayout) {
-                        Modifier.drawBehind {
-                            val spacing = 28.dp.toPx()
-                            val strokeWidth = 1.dp.toPx()
-                            var x = 0f
-                            while (x <= size.width) {
-                                drawLine(
-                                    color = joinedHomeGridLine,
-                                    start = Offset(x, 0f),
-                                    end = Offset(x, size.height),
-                                    strokeWidth = strokeWidth
-                                )
-                                x += spacing
-                            }
-                            var y = 0f
-                            while (y <= size.height) {
-                                drawLine(
-                                    color = joinedHomeGridLine,
-                                    start = Offset(0f, y),
-                                    end = Offset(size.width, y),
-                                    strokeWidth = strokeWidth
-                                )
-                                y += spacing
-                            }
-                        }
-                    } else Modifier
-                )
-                .layerBackdrop(guildGlassBackdrop)
-        )
-        CompositionLocalProvider(LocalCoolanasGlassBackdrop provides guildGlassBackdrop) {
         Box(Modifier.fillMaxSize()) {
         if (joinedHomeLayout) {
             Box(
@@ -968,7 +921,6 @@ fun StudyGuildsScreen(
             if (infoMessage != null && !(page == GuildPage.Home && currentGuild != null)) {
                 Text(infoMessage.orEmpty(), color = Color(0xFF246CCB), fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
             }
-        }
         }
         }
     }
