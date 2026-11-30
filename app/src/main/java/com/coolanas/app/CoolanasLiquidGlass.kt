@@ -132,14 +132,13 @@ fun CoolanasGlassHost(
 ) {
     val backdrop = rememberLayerBackdrop()
     val backdropRevision = remember { mutableIntStateOf(0) }
-    // Each source-host recomposition means its captured layer may have changed.
-    // Bump a draw-observed revision so all attached lenses redraw against it.
-    SideEffect { backdropRevision.intValue++ }
     Box(modifier) {
-        Box(
-            Modifier.fillMaxSize().layerBackdrop(backdrop),
-            content = backdropContent
-        )
+        Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
+            backdropContent()
+            // Emit from the captured slot itself: its own recompositions are what
+            // indicate that the recorded pixels behind the lenses have changed.
+            SideEffect { backdropRevision.intValue++ }
+        }
         CompositionLocalProvider(
             LocalCoolanasGlassBackdrop provides backdrop,
             LocalCoolanasGlassSettings provides settings,
