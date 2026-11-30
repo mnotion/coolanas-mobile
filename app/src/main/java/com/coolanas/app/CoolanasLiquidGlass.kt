@@ -34,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -126,13 +127,14 @@ enum class CoolanasGlassProfile {
 fun CoolanasGlassHost(
     settings: CoolanasGlassSettings,
     modifier: Modifier = Modifier,
-    backdropRefreshKey: Any? = Unit,
     backdropContent: @Composable BoxScope.() -> Unit,
     content: @Composable BoxScope.() -> Unit
 ) {
     val backdrop = rememberLayerBackdrop()
     val backdropRevision = remember { mutableIntStateOf(0) }
-    LaunchedEffect(backdropRefreshKey) { backdropRevision.intValue++ }
+    // Each source-host recomposition means its captured layer may have changed.
+    // Bump a draw-observed revision so all attached lenses redraw against it.
+    SideEffect { backdropRevision.intValue++ }
     Box(modifier) {
         Box(
             Modifier.fillMaxSize().layerBackdrop(backdrop),

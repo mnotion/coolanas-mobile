@@ -539,10 +539,6 @@ fun StudyDashboardScreen(
     CoolanasGlassHost(
         settings = glassSettings,
         modifier = Modifier.fillMaxSize(),
-        backdropRefreshKey = listOf(
-            activePage, darkMode, timerRunning, timerPaused,
-            activeSubjectColour, animatedBackground, selectedSubject, now, syncVersion
-        ),
         backdropContent = {
             Box(
                 Modifier.fillMaxSize().background(
