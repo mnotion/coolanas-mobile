@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.nestedScroll
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -50,6 +51,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -60,6 +64,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.input.key.Key
@@ -72,6 +77,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.flow.collect
@@ -162,16 +169,27 @@ internal fun GuildJoinedHomeContent(
     }
 
     var userHasScrolledUp by remember(guild.id) { mutableStateOf(false) }
-    LaunchedEffect(listState) {
-        snapshotFlow { listState.isScrollInProgress to listState.canScrollForward }
-            .distinctUntilChanged()
-            .collect { (isScrolling, canScrollForward) ->
-                // Keep the user's intent across incoming inserts. A new message can make
-                // canScrollForward true without the user having moved the list.
-                if (isScrolling || !canScrollForward) {
-                    userHasScrolledUp = canScrollForward
+    val userScrollConnection = remember(listState) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                if (source == NestedScrollSource.UserInput) {
+                    userHasScrolledUp = listState.canScrollForward
                 }
+                return Offset.Zero
             }
+
+            override suspend fun onPostFling(
+                consumed: Velocity,
+                available: Velocity
+            ): Velocity {
+                userHasScrolledUp = listState.canScrollForward
+                return Velocity.Zero
+            }
+        }
     }
 
     var initialScrollDone by remember(guild.id) { mutableStateOf(false) }
@@ -207,23 +225,24 @@ internal fun GuildJoinedHomeContent(
                 .fillMaxWidth()
         ) {
             val bubbleMaxWidth = maxWidth * 0.82f
+            val statusBarInsetPx = WindowInsets.statusBars.getTop(LocalDensity.current).toFloat()
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
+                    .nestedScroll(userScrollConnection)
                     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                     .drawWithContent {
                         drawContent()
                         if (size.height > 0f) {
-                            // The list now extends behind the timer controls, so this fade
-                            // is anchored to the top of the screen rather than below the controls.
-                            val topFadeEnd = (170.dp.toPx() / size.height).coerceIn(0.08f, 0.48f)
+                            // Anchor the message fade to the physical screen top, including
+                            // the status-bar inset, so messages disappear behind the top edge.
+                            val screenTopInset = statusBarInsetPx + 10.dp.toPx()
+                            val fadeEnd = (145.dp.toPx() - screenTopInset).coerceAtLeast(1.dp.toPx())
                             drawRect(
                                 brush = Brush.verticalGradient(
-                                    0f to Color.Transparent,
-                                    topFadeEnd to Color.White,
-                                    1f to Color.White,
-                                    startY = 0f,
-                                    endY = size.height
+                                    colors = listOf(Color.Transparent, Color.White),
+                                    startY = -screenTopInset,
+                                    endY = fadeEnd
                                 ),
                                 blendMode = BlendMode.DstIn
                             )
@@ -684,7 +703,6 @@ private fun GuildMobileComposer(
     val inputFocusRequester = remember { FocusRequester() }
     val sendMessage: () -> Unit = {
         if (enabled) onSend()
-        keyboardController?.show()
         Unit
     }
 
@@ -701,11 +719,7 @@ private fun GuildMobileComposer(
         Box(
             modifier = Modifier
                 .weight(1f)
-                .height(42.dp)
-                .clickable {
-                    inputFocusRequester.requestFocus()
-                    keyboardController?.show()
-                },
+                .height(42.dp),
             contentAlignment = Alignment.CenterStart
         ) {
             BasicTextField(
