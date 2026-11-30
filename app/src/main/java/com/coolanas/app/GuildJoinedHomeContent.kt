@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -367,18 +366,6 @@ private fun GuildMobileControlRow(
     isOwner: Boolean
 ) {
     Box(Modifier.fillMaxWidth().height(78.dp)) {
-        Box(
-            Modifier
-                .align(Alignment.TopCenter)
-                .offset(y = 56.dp)
-                .fillMaxWidth()
-                .height(78.dp)
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(Color.Black.copy(alpha = 0.68f), Color.Transparent)
-                    )
-                )
-        )
         Row(
             modifier = Modifier
                 .align(Alignment.TopCenter)
