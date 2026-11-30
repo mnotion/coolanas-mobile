@@ -597,7 +597,7 @@ private fun CalendarGrid(
             Row(Modifier.fillMaxWidth()) {
                 weekDates.forEachIndexed { column, date ->
                     if (date == null || date > today) {
-                        Spacer(Modifier.weight(1f).height(48.dp))
+                        Spacer(Modifier.weight(1f).height(52.dp))
                     } else {
                         val amount = snapshot.daily[date.toString()] ?: 0L
                         val selected = date == selectedDate
@@ -627,7 +627,7 @@ private fun CalendarGrid(
                         Column(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(48.dp)
+                                .height(52.dp)
                                 .graphicsLayer {
                                     scaleX = cellScale
                                     scaleY = cellScale
@@ -649,7 +649,7 @@ private fun CalendarGrid(
                                 Text(
                                     formatHhMm(amount),
                                     color = if (selected) Color(0xFF315F9B) else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontSize = 7.sp,
+                                    fontSize = 8.sp,
                                     maxLines = 1
                                 )
                             }

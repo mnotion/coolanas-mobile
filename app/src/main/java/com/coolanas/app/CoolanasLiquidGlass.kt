@@ -214,7 +214,7 @@ fun Modifier.coolanasLiquidGlass(
                 style = Stroke(width = 0.8.dp.toPx())
             )
         }
-    )
+    ).clip(shape)
 }
 
 /** Glass click target for existing icon buttons, chips and compact actions. */

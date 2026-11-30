@@ -1026,6 +1026,7 @@ fun StudyDashboardScreen(
                         .padding(top = 70.dp, end = 18.dp)
                         .width(270.dp)
                         .coolanasLiquidGlass(shape = RoundedCornerShape(22.dp), opacityMultiplier = 1f)
+                        .clip(RoundedCornerShape(22.dp))
                         .clickable(
                             interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                             indication = null,
@@ -1230,18 +1231,19 @@ private fun CoolanasBottomNavigation(
         modifier = modifier
             .fillMaxWidth(0.88f)
             .widthIn(max = 380.dp)
-            .height(64.dp)
-            .coolanasLiquidGlass(shape = RoundedCornerShape(30.dp), opacityMultiplier = 0.98f),
+            .height(60.dp)
+            .clip(RoundedCornerShape(30.dp))
+            .coolanasLiquidGlass(shape = RoundedCornerShape(30.dp), opacityMultiplier = 0.88f),
         shape = RoundedCornerShape(30.dp),
         color = Color.Transparent,
         border = androidx.compose.foundation.BorderStroke(
-            0.8.dp, Color.White.copy(alpha = 0.28f)
+            0.7.dp, Color.White.copy(alpha = 0.16f)
         ),
         tonalElevation = 0.dp,
         shadowElevation = 2.dp
     ) {
         Row(
-            modifier = Modifier.fillMaxSize().padding(4.dp),
+            modifier = Modifier.fillMaxSize().padding(3.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             items.forEach { (page, label, symbol) ->
@@ -1257,7 +1259,7 @@ private fun CoolanasBottomNavigation(
                         .fillMaxSize()
                         .clip(RoundedCornerShape(25.dp))
                         .background(
-                            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
                             else Color.Transparent
                         )
                         .clickable { onSelect(page) },
