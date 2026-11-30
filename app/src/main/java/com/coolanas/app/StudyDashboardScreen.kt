@@ -30,12 +30,8 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Canvas
@@ -539,25 +535,6 @@ fun StudyDashboardScreen(
         inlineEditingSubject = null
     }
 
-    val glowTransition = rememberInfiniteTransition(label = "timer-glow")
-    val greenDrift by glowTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(15_000),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "green-drift"
-    )
-    val redPulse by glowTransition.animateFloat(
-        initialValue = 0.34f,
-        targetValue = 0.72f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(8_000),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "red-pulse"
-    )
 
     CoolanasGlassHost(
         settings = glassSettings,
@@ -581,14 +558,14 @@ fun StudyDashboardScreen(
                     drawRect(
                         Brush.radialGradient(
                             colors = listOf(firstGlow, Color.Transparent),
-                            center = Offset(size.width * (0.18f + greenDrift * 0.36f), size.height * 0.22f),
+                            center = Offset(size.width * 0.32f, size.height * 0.22f),
                             radius = max(size.width, size.height) * 0.68f
                         )
                     )
                     drawRect(
                         Brush.radialGradient(
                             colors = listOf(secondGlow, Color.Transparent),
-                            center = Offset(size.width * (0.86f - greenDrift * 0.24f), size.height * 0.68f),
+                            center = Offset(size.width * 0.74f, size.height * 0.68f),
                             radius = max(size.width, size.height) * 0.62f
                         )
                     )
@@ -603,7 +580,7 @@ fun StudyDashboardScreen(
                     if (timerRunning) {
                         drawRect(
                             Brush.radialGradient(
-                                colors = listOf(Color(0xFF9D263A).copy(alpha = redPulse * 0.24f), Color.Transparent),
+                                colors = listOf(Color(0xFF9D263A).copy(alpha = 0.18f), Color.Transparent),
                                 center = Offset(size.width * 0.72f, size.height * 0.30f),
                                 radius = max(size.width, size.height) * 0.58f
                             )
@@ -681,63 +658,6 @@ fun StudyDashboardScreen(
                     onBack = { activePage = DashboardPage.Timer }
                 )
                 DashboardPage.Timer -> {
-        if (timerRunning || !selectedSubject.isNullOrBlank()) {
-            Canvas(Modifier.fillMaxSize()) {
-                val radius = max(size.width, size.height) * 0.9f
-                if (timerRunning) {
-                    drawRect(
-                        Brush.radialGradient(
-                            colors = listOf(
-                                Color(0xFF8F1424).copy(alpha = redPulse * 0.48f),
-                                Color(0xFF5C0812).copy(alpha = redPulse * 0.23f),
-                                Color.Transparent
-                            ),
-                            center = Offset(size.width * 0.5f, size.height * 0.48f),
-                            radius = radius
-                        )
-                    )
-                    drawRect(
-                        Brush.radialGradient(
-                            colors = listOf(
-                                Color(0xFF239451).copy(alpha = 0.35f),
-                                Color(0xFF12693A).copy(alpha = 0.17f),
-                                Color.Transparent
-                            ),
-                            center = Offset(
-                                size.width * (0.24f + greenDrift * 0.52f),
-                                size.height * (0.34f + (1f - greenDrift) * 0.34f)
-                            ),
-                            radius = radius * 0.76f
-                        )
-                    )
-                    drawRect(
-                        Brush.radialGradient(
-                            colors = listOf(
-                                Color(0xFF26965A).copy(alpha = 0.2f),
-                                Color.Transparent
-                            ),
-                            center = Offset(
-                                size.width * (0.78f - greenDrift * 0.3f),
-                                size.height * (0.72f - greenDrift * 0.24f)
-                            ),
-                            radius = radius * 0.58f
-                        )
-                    )
-                }
-                drawRect(
-                    Brush.radialGradient(
-                        colors = listOf(
-                            activeSubjectColour.copy(alpha = if (timerRunning) 0.26f else 0.22f),
-                            activeSubjectColour.copy(alpha = 0.09f),
-                            Color.Transparent
-                        ),
-                        center = Offset(size.width * 0.5f, size.height * 0.78f),
-                        radius = radius * 0.58f
-                    )
-                )
-            }
-        }
-
         AnimatedVisibility(
             visible = entryVisible && !timerRunning && activePage != DashboardPage.GlassSettings,
             modifier = Modifier

@@ -62,7 +62,7 @@ import com.kyant.backdrop.shadow.Shadow
 @Immutable
 data class CoolanasGlassSettings(
     val enabled: Boolean = true,
-    val blurDp: Float = 14f,
+    val blurDp: Float = 8f,
     val refractionHeightDp: Float = 18f,
     val refractionAmountDp: Float = 38f,
     val surfaceOpacity: Float = 0.14f,
@@ -79,7 +79,7 @@ data class CoolanasGlassSettings(
             val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             return CoolanasGlassSettings(
                 enabled = p.getBoolean("enabled", true),
-                blurDp = p.getFloat("blur", 14f).coerceIn(0f, 24f),
+                blurDp = p.getFloat("blur", 8f).coerceIn(0f, 24f),
                 refractionHeightDp = p.getFloat("height", 18f).coerceIn(0f, 30f),
                 refractionAmountDp = p.getFloat("amount", 38f).coerceIn(0f, 48f),
                 surfaceOpacity = p.getFloat("opacity", 0.14f).coerceIn(0.04f, 0.5f),
@@ -111,6 +111,11 @@ data class CoolanasGlassSettings(
 val LocalCoolanasGlassBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 val LocalCoolanasGlassSettings = staticCompositionLocalOf { CoolanasGlassSettings() }
 
+enum class CoolanasGlassProfile {
+    Panel,
+    Control
+}
+
 /** Captures one shared screen backdrop; glass controls reuse this layer. */
 @Composable
 fun CoolanasGlassHost(
@@ -139,7 +144,8 @@ fun CoolanasGlassHost(
 fun Modifier.coolanasLiquidGlass(
     shape: Shape = RoundedCornerShape(18.dp),
     tint: Color? = null,
-    opacityMultiplier: Float = 1f
+    opacityMultiplier: Float = 1f,
+    profile: CoolanasGlassProfile = CoolanasGlassProfile.Panel
 ): Modifier {
     val backdrop = LocalCoolanasGlassBackdrop.current
     val settings = LocalCoolanasGlassSettings.current
@@ -162,19 +168,39 @@ fun Modifier.coolanasLiquidGlass(
         shape = { shape },
         effects = {
             val renderScale = if (settings.performanceMode) 0.62f else 1f
-            vibrancy()
-            blur((settings.blurDp * renderScale).dp.toPx())
-            lens(
-                (settings.refractionHeightDp * renderScale).dp.toPx(),
-                (settings.refractionAmountDp * renderScale).dp.toPx(),
-                depthEffect = true,
-                chromaticAberration = settings.chromaticDispersion && !settings.performanceMode
+            when (profile) {
+                CoolanasGlassProfile.Panel -> {
+                    vibrancy()
+                    if (settings.blurDp > 0f) {
+                        blur((settings.blurDp * renderScale).dp.toPx())
+                    }
+                    lens(
+                        (settings.refractionHeightDp * renderScale).dp.toPx(),
+                        (settings.refractionAmountDp * renderScale).dp.toPx(),
+                        depthEffect = true,
+                        chromaticAberration = settings.chromaticDispersion && !settings.performanceMode
+                    )
+                }
+                CoolanasGlassProfile.Control -> {
+                    // Small controls retain optical displacement but skip the more expensive
+                    // blur, vibrancy and per-channel dispersion passes used by larger panels.
+                    lens(
+                        (settings.refractionHeightDp * 0.72f * renderScale).dp.toPx(),
+                        (settings.refractionAmountDp * 0.72f * renderScale).dp.toPx(),
+                        depthEffect = true,
+                        chromaticAberration = false
+                    )
+                }
+            }
+        },
+        highlight = {
+            Highlight.Default.copy(
+                alpha = if (profile == CoolanasGlassProfile.Panel) 0.82f else 0.62f
             )
         },
-        highlight = { Highlight.Default.copy(alpha = 0.82f) },
         shadow = {
             Shadow(
-                radius = 14.dp,
+                radius = if (profile == CoolanasGlassProfile.Panel) 14.dp else 7.dp,
                 color = Color.Black.copy(alpha = if (dark) 0.24f else 0.13f)
             )
         },
@@ -216,7 +242,7 @@ fun Modifier.coolanasGlassClickable(
     )
     return this
         .graphicsLayer { scaleX = squashX; scaleY = stretchY }
-        .coolanasLiquidGlass(shape = shape, tint = tint, opacityMultiplier = opacityMultiplier)
+        .coolanasLiquidGlass(shape = shape, tint = tint, opacityMultiplier = opacityMultiplier, profile = CoolanasGlassProfile.Control)
         .clip(shape)
         .clickable(
             interactionSource = interaction,
