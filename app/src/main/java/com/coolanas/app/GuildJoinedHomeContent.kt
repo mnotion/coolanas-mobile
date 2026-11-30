@@ -237,10 +237,15 @@ internal fun GuildJoinedHomeContent(
                             // Anchor the message fade to the physical screen top, including
                             // the status-bar inset, so messages disappear behind the top edge.
                             val screenTopInset = statusBarInsetPx + 10.dp.toPx()
-                            val fadeEnd = (145.dp.toPx() - screenTopInset).coerceAtLeast(1.dp.toPx())
+                            val fadeEnd = (230.dp.toPx() - screenTopInset).coerceAtLeast(1.dp.toPx())
                             drawRect(
                                 brush = Brush.verticalGradient(
-                                    colors = listOf(Color.Transparent, Color.White),
+                                    colorStops = arrayOf(
+                                        0f to Color.White.copy(alpha = 0.24f),
+                                        0.24f to Color.White.copy(alpha = 0.48f),
+                                        0.62f to Color.White.copy(alpha = 0.82f),
+                                        1f to Color.White
+                                    ),
                                     startY = -screenTopInset,
                                     endY = fadeEnd
                                 ),
