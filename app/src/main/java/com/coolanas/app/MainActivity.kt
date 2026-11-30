@@ -276,6 +276,8 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+    }
+
     override fun onStart() {
         super.onStart()
         CoolanasAppRuntime.isForeground = true
