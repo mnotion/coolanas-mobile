@@ -1,16 +1,8 @@
 package com.coolanas.app
 
 import android.graphics.Bitmap
-import io.github.jan.supabase.realtime.decodeRecord
-import io.github.jan.supabase.postgrest.postgrest
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.SerialName
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.foundation.text.KeyboardOptions
@@ -21,7 +13,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.AnimatedContent
 import android.content.Context
-import kotlinx.coroutines.awaitCancellation
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -54,8 +45,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -112,20 +101,7 @@ data class CoolanasAccountProfile(
     val googleAvatarUrl: String? = null
 )
 
-@Serializable
-private data class CoolanasNotificationDmRow(
-    val id: String,
-    @SerialName("sender_id") val senderId: String,
-    val ciphertext: JsonObject
-)
-
-@Serializable
-private data class CoolanasNotificationFriend(
-    @SerialName("friend_id") val friendId: String,
-    val username: String
-)
-
-private enum class DashboardPage { Timer, Analytics, Messages, Guilds, GlassSettings }
+private enum class DashboardPage { Timer, Analytics, Buckets, Flashcards, GlassSettings }
 
 private fun updateStudyTimerNotification(
     context: Context,
@@ -154,7 +130,6 @@ fun StudyDashboardScreen(
     repository: StudySyncManager,
     syncVersion: Int,
     accountProfile: CoolanasAccountProfile,
-    notificationNavigationTrigger: Int,
     onSignOut: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
@@ -183,9 +158,7 @@ fun StudyDashboardScreen(
     var inlineSubjectDraft by remember(userId) { mutableStateOf("") }
     val inlineSubjectFocusRequester = remember { FocusRequester() }
     var activePage by remember(userId) { mutableStateOf(DashboardPage.Timer) }
-    var hasJoinedGuild by remember(userId) { mutableStateOf(false) }
     val showAnalytics = activePage == DashboardPage.Analytics
-    val showMessages = activePage == DashboardPage.Messages
     var analyticsSnapshot by remember(userId) { mutableStateOf(StudyAnalyticsSnapshot()) }
     var analyticsLoading by remember(userId) { mutableStateOf(false) }
 
@@ -233,16 +206,6 @@ fun StudyDashboardScreen(
         if (inlineEditingSubject != null) {
             delay(100L)
             runCatching { inlineSubjectFocusRequester.requestFocus() }
-        }
-    }
-
-    LaunchedEffect(userId) {
-        hasJoinedGuild = withContext(Dispatchers.IO) {
-            runCatching {
-                SupabaseClientProvider.client.postgrest
-                    .rpc("coolanas_guild_get_or_create")
-                    .decodeAs<GuildData?>() != null
-            }.getOrDefault(false)
         }
     }
 
@@ -299,21 +262,17 @@ fun StudyDashboardScreen(
         }
     }
 
-    // Update the visible stopwatch once per second, only on pages that display it.
-    // The previous 250 ms ticker recomposed the entire dashboard four times per second,
-    // including Guilds and Messages where most of those updates were invisible.
+    // Update the visible stopwatch once per second while the timer page is active.
     LaunchedEffect(userId, activePage, timer.startedAtMs) {
         now = System.currentTimeMillis()
-        if (timer.startedAtMs == null ||
-            (activePage != DashboardPage.Timer && activePage != DashboardPage.Guilds)
-        ) return@LaunchedEffect
+        if (timer.startedAtMs == null || activePage != DashboardPage.Timer) return@LaunchedEffect
         while (true) {
             delay(1_000L)
             now = System.currentTimeMillis()
         }
     }
 
-    // Realtime refreshes the same account-owned terminal used by the website and Guild.
+    // Realtime refreshes the same account-owned terminal used by the website.
     // A 15-second get is retained as a recovery fallback for changes missed while offline.
     LaunchedEffect(userId) {
         val channel = SupabaseClientProvider.client.realtime.channel(
@@ -388,57 +347,6 @@ fun StudyDashboardScreen(
                 }
                 delay(15_000L)
             }
-        }
-    }
-
-    LaunchedEffect(notificationNavigationTrigger) {
-        if (notificationNavigationTrigger > 0) activePage = DashboardPage.Messages
-    }
-
-    LaunchedEffect(userId) {
-        val knownNames = mutableMapOf<String, String>()
-        val channel = SupabaseClientProvider.client.realtime.channel("coolanas-mobile-message-notifications-$userId")
-        val incoming = channel.postgresChangeFlow<PostgresAction.Insert>(schema = "public") {
-            table = "coolanas_dm_messages"
-        }
-        val observer = launch {
-            incoming.collect { action ->
-                val row = runCatching { action.decodeRecord<CoolanasNotificationDmRow>() }.getOrNull()
-                    ?: return@collect
-                if (row.senderId == userId || CoolanasAppRuntime.isForeground) return@collect
-                if (!CoolanasNotifications.notificationsAllowed(appContext)) return@collect
-                val body = if (row.ciphertext["v"]?.jsonPrimitive?.contentOrNull == "0") {
-                    row.ciphertext["plaintext"]?.jsonPrimitive?.contentOrNull.orEmpty()
-                } else {
-                    "You received a message."
-                }
-                val sender = knownNames[row.senderId] ?: try {
-                    val friends = withContext(Dispatchers.IO) {
-                        SupabaseClientProvider.client.postgrest.rpc("coolanas_friend_list")
-                            .decodeList<CoolanasNotificationFriend>()
-                    }
-                    friends.associate { it.friendId to it.username }.also { knownNames.putAll(it) }[row.senderId]
-                } catch (_: Exception) {
-                    null
-                }
-                CoolanasNotifications.notifyMessage(
-                    appContext,
-                    sender ?: "New Coolanas message",
-                    body,
-                    row.senderId
-                )
-            }
-        }
-        try {
-            channel.subscribe(blockUntilSubscribed = false)
-            awaitCancellation()
-        } catch (error: kotlinx.coroutines.CancellationException) {
-            throw error
-        } catch (_: Exception) {
-            // Realtime reconnects automatically; the inbox itself keeps a refresh path.
-        } finally {
-            observer.cancel()
-            SupabaseClientProvider.client.realtime.removeChannel(channel)
         }
     }
 
@@ -544,10 +452,6 @@ fun StudyDashboardScreen(
                 Modifier.fillMaxSize().background(
                     Brush.linearGradient(
                         colors = when {
-                            activePage == DashboardPage.Guilds && darkMode ->
-                                listOf(Color(0xFF141E30), Color(0xFF182941), Color(0xFF1B243A))
-                            activePage == DashboardPage.Guilds ->
-                                listOf(Color(0xFFE7EFFA), Color(0xFFE3ECF8), Color(0xFFF0EAF9))
                             timerRunning -> listOf(Color(0xFF070A12), Color(0xFF171322), Color(0xFF0B1A20))
                             timerPaused -> listOf(animatedBackground, Color(0xFFE8EAF4), Color(0xFFEDE4F6))
                             darkMode -> listOf(Color(0xFF0C1423), Color(0xFF17243A), Color(0xFF171827))
@@ -590,25 +494,7 @@ fun StudyDashboardScreen(
                             )
                         )
                     }
-                    if (activePage == DashboardPage.Guilds) {
-                        val spacing = 28.dp.toPx()
-                        val lineColour = if (darkMode) {
-                            Color.White.copy(alpha = 0.07f)
-                        } else {
-                            Color(0xFF505050).copy(alpha = 0.12f)
-                        }
-                        val strokeWidth = 1.dp.toPx()
-                        var x = 0f
-                        while (x <= size.width) {
-                            drawLine(lineColour, Offset(x, 0f), Offset(x, size.height), strokeWidth)
-                            x += spacing
-                        }
-                        var y = 0f
-                        while (y <= size.height) {
-                            drawLine(lineColour, Offset(0f, y), Offset(size.width, y), strokeWidth)
-                            y += spacing
-                        }
-                    }
+
                 }
             }
         }
@@ -648,30 +534,8 @@ fun StudyDashboardScreen(
                         }
                     )
                 }
-                DashboardPage.Messages -> StudyMessagingScreen(userId = userId)
-                DashboardPage.Guilds -> StudyGuildsScreen(
-                    userId = userId,
-                    timer = timer,
-                    serverNowMillis = now + serverClockOffsetMs,
-                    networkRevision = syncVersion,
-                    onToggleTimer = { runStopwatchAction(if (timer.startedAtMs != null) "pause" else "start") },
-                    onResetTimer = { runStopwatchAction("reset") },
-                    onOpenTimer = { activePage = DashboardPage.Timer },
-                    onStartTimerInGuild = {
-                        if (timer.startedAtMs == null) {
-                            if (selectedSubject.isNullOrBlank()) {
-                                activePage = DashboardPage.Timer
-                                runStopwatchAction("start")
-                            } else {
-                                runStopwatchAction("start")
-                                activePage = DashboardPage.Guilds
-                            }
-                        } else {
-                            activePage = DashboardPage.Guilds
-                        }
-                    },
-                    onGuildMembershipChanged = { hasJoinedGuild = it }
-                )
+                DashboardPage.Buckets -> StudyBucketsScreen(userId = userId)
+                DashboardPage.Flashcards -> StudyFlashcardsScreen()
                 DashboardPage.GlassSettings -> CoolanasGlassSettingsScreen(
                     settings = glassSettings,
                     onSettingsChange = { updated ->
@@ -788,12 +652,7 @@ fun StudyDashboardScreen(
                             background = if (timerPaused) Color(0xFFD6B84E) else Color(0xFF171717),
                             foreground = if (timerPaused) Color(0xFF17140A) else Color.White,
                             onClick = {
-                                if (!timerRunning && hasJoinedGuild && !selectedSubject.isNullOrBlank()) {
-                                    runStopwatchAction("start")
-                                    activePage = DashboardPage.Guilds
-                                } else {
-                                    runStopwatchAction(if (timerRunning) "pause" else "start")
-                                }
+                                runStopwatchAction(if (timerRunning) "pause" else "start")
                             },
                             icon = if (timerRunning) TimerControlIcon.Pause else TimerControlIcon.Play,
                             enabled = stopwatchReady && !stopwatchBusy && subjectsEditable &&
@@ -1096,30 +955,8 @@ fun StudyDashboardScreen(
             }
         }
 
-        val guildKeyboardVisible = activePage == DashboardPage.Guilds &&
-            WindowInsets.ime.getBottom(LocalDensity.current) > 0
-
-        if (activePage == DashboardPage.Guilds && !guildKeyboardVisible) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(112.dp)
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                Color(0xFF080808).copy(alpha = 0.10f),
-                                Color(0xFF080808).copy(alpha = 0.24f),
-                                Color(0xFF080808).copy(alpha = 0.42f)
-                            )
-                        )
-                    )
-            )
-        }
-
         AnimatedVisibility(
-            visible = activePage != DashboardPage.GlassSettings && !(activePage == DashboardPage.Timer && timerRunning) && !guildKeyboardVisible,
+            visible = activePage != DashboardPage.GlassSettings && !(activePage == DashboardPage.Timer && timerRunning),
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp),
             enter = fadeIn(tween(420, easing = FastOutSlowInEasing)) +
                 slideInVertically(initialOffsetY = { it / 2 }, animationSpec = tween(520, easing = FastOutSlowInEasing)),
@@ -1224,8 +1061,8 @@ private fun CoolanasBottomNavigation(
     val items = listOf(
         Triple(DashboardPage.Timer, "Timer", "◷"),
         Triple(DashboardPage.Analytics, "Analytics", "▥"),
-        Triple(DashboardPage.Messages, "Messages", "✉"),
-        Triple(DashboardPage.Guilds, "Guilds", "♧")
+        Triple(DashboardPage.Buckets, "Buckets", "▤"),
+        Triple(DashboardPage.Flashcards, "Flashcards", "▣")
     )
     Surface(
         modifier = modifier
@@ -1266,11 +1103,7 @@ private fun CoolanasBottomNavigation(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
-                    when (page) {
-                        DashboardPage.Messages -> MessagingNavigationGlyph(iconTint)
-                        DashboardPage.Guilds -> GuildNavigationGlyph(iconTint)
-                        else -> Text(symbol, color = iconTint, fontSize = 18.sp)
-                    }
+                    Text(symbol, color = iconTint, fontSize = 18.sp)
                     Text(
                         label,
                         color = iconTint,
@@ -1280,67 +1113,6 @@ private fun CoolanasBottomNavigation(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun GuildNavigationGlyph(tint: Color) {
-    Canvas(Modifier.size(22.dp)) {
-        val stroke = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round)
-        drawCircle(tint, radius = size.width * 0.13f, center = Offset(size.width * 0.50f, size.height * 0.25f), style = stroke)
-        drawCircle(tint, radius = size.width * 0.105f, center = Offset(size.width * 0.20f, size.height * 0.38f), style = stroke)
-        drawCircle(tint, radius = size.width * 0.105f, center = Offset(size.width * 0.80f, size.height * 0.38f), style = stroke)
-        drawArc(
-            color = tint, startAngle = 200f, sweepAngle = 140f, useCenter = false,
-            topLeft = Offset(size.width * 0.25f, size.height * 0.35f),
-            size = androidx.compose.ui.geometry.Size(size.width * 0.50f, size.height * 0.52f),
-            style = stroke
-        )
-        drawArc(
-            color = tint, startAngle = 200f, sweepAngle = 140f, useCenter = false,
-            topLeft = Offset(size.width * 0.01f, size.height * 0.49f),
-            size = androidx.compose.ui.geometry.Size(size.width * 0.36f, size.height * 0.39f),
-            style = stroke
-        )
-        drawArc(
-            color = tint, startAngle = 200f, sweepAngle = 140f, useCenter = false,
-            topLeft = Offset(size.width * 0.63f, size.height * 0.49f),
-            size = androidx.compose.ui.geometry.Size(size.width * 0.36f, size.height * 0.39f),
-            style = stroke
-        )
-    }
-}
-
-@Composable
-private fun MessagingNavigationGlyph(tint: Color) {
-    Canvas(Modifier.size(22.dp)) {
-        val stroke = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round)
-        drawRoundRect(
-            color = tint,
-            topLeft = Offset(size.width * 0.08f, size.height * 0.10f),
-            size = androidx.compose.ui.geometry.Size(size.width * 0.70f, size.height * 0.58f),
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()),
-            style = stroke
-        )
-        val firstTail = Path().apply {
-            moveTo(size.width * 0.24f, size.height * 0.68f)
-            lineTo(size.width * 0.18f, size.height * 0.86f)
-            lineTo(size.width * 0.43f, size.height * 0.68f)
-        }
-        drawPath(firstTail, tint, style = stroke)
-        drawRoundRect(
-            color = tint,
-            topLeft = Offset(size.width * 0.34f, size.height * 0.34f),
-            size = androidx.compose.ui.geometry.Size(size.width * 0.58f, size.height * 0.50f),
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()),
-            style = stroke
-        )
-        val secondTail = Path().apply {
-            moveTo(size.width * 0.70f, size.height * 0.83f)
-            lineTo(size.width * 0.78f, size.height * 0.96f)
-            lineTo(size.width * 0.83f, size.height * 0.83f)
-        }
-        drawPath(secondTail, tint, style = stroke)
     }
 }
 

@@ -61,7 +61,6 @@ class MainActivity : ComponentActivity() {
     private var activeUserId: String? = null
     private var networkSyncSignal: (() -> Unit)? = null
     private var networkCallbackRegistered = false
-    private var messageNotificationNavigator: (() -> Unit)? = null
 
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
@@ -78,7 +77,6 @@ class MainActivity : ComponentActivity() {
         CoolanasNotifications.createChannels(applicationContext)
         handleAuthDeeplink(intent)
         setContent {
-            var messageNavigationRequest by remember { mutableIntStateOf(if (intent?.getBooleanExtra(EXTRA_OPEN_MESSAGES, false) == true) 1 else 0) }
             var accountProfile by remember { mutableStateOf(CoolanasAccountProfile()) }
             val notificationPermissionLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.RequestPermission(),
@@ -97,7 +95,6 @@ class MainActivity : ComponentActivity() {
                 var isStartingLogin by remember { mutableStateOf(false) }
                 var errorLog by remember { mutableStateOf<String?>(null) }
                 var syncTrigger by remember { mutableIntStateOf(0) }
-                messageNotificationNavigator = { messageNavigationRequest++ }
                 val scope = rememberCoroutineScope()
 
                 LaunchedEffect(Unit) {
@@ -171,7 +168,6 @@ class MainActivity : ComponentActivity() {
                             repository = studySyncManager,
                             syncVersion = syncTrigger,
                             accountProfile = accountProfile,
-                            notificationNavigationTrigger = messageNavigationRequest,
                             onSignOut = {
                                 scope.launch {
                                     try {
@@ -327,9 +323,6 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleAuthDeeplink(intent)
-        if (intent.getBooleanExtra(EXTRA_OPEN_MESSAGES, false)) {
-            messageNotificationNavigator?.invoke()
-        }
     }
 
     private fun handleAuthDeeplink(callbackIntent: Intent) {
@@ -365,6 +358,5 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val LOG_TAG = "CoolanasAuth"
-        const val EXTRA_OPEN_MESSAGES = "coolanas.open_messages"
     }
 }

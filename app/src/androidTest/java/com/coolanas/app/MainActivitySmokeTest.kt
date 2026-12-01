@@ -36,21 +36,11 @@ class MainActivitySmokeTest {
     }
 
     @Test
-    fun notificationChannelsAndMessageNotificationWork() {
+    fun timerNotificationChannelIsAvailable() {
         val context = composeRule.activity
         CoolanasNotifications.createChannels(context)
         val manager = context.getSystemService(NotificationManager::class.java)
         assertNotNull(manager.getNotificationChannel(CoolanasNotifications.TIMER_CHANNEL))
-        assertNotNull(manager.getNotificationChannel(CoolanasNotifications.MESSAGE_CHANNEL))
-
-        val senderId = "smoke-test-sender"
-        val notificationId = 5000 + Math.floorMod(senderId.hashCode(), 100000)
-        CoolanasNotifications.notifyMessage(context, "Smoke test", "New message", senderId)
-        composeRule.waitUntil(5_000L) {
-            manager.activeNotifications.any { it.id == notificationId }
-        }
-        assertTrue(manager.activeNotifications.any { it.id == notificationId })
-        manager.cancel(notificationId)
     }
 
     @Test

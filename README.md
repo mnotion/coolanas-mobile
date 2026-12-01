@@ -11,13 +11,12 @@ A native Android companion for Coolanas, built with Kotlin and Jetpack Compose. 
 - Completed study-time analytics sent to the existing `coolanas-files-b2` `analytics_sync` action, using the database's `previous_started_at` and `server_now` values for session boundaries.
 - Offline queue and retry for completed analytics records.
 - Native Monthly and Calendar analytics, including daily totals, yearly activity, subject pie charts, hourly activity, historical task snapshots, and a preview of the running interval.
-- Native one-to-one messaging using the website's friend, conversation, message and read-receipt backend; includes friend search/requests, live messages, typing indicators and unread friend badges.
-- Android message notifications while the app's Realtime connection is alive, plus a persistent stopwatch chronometer notification and a first-launch notification permission prompt.
+- Native Buckets browsing backed by the existing Coolanas files API. Bucket and file rows are restricted to the authenticated account; shared buckets are not included in the mobile view.
+- A Flashcards placeholder screen reserved for the future mobile flashcard experience.
+- A persistent stopwatch chronometer notification and a first-launch notification permission prompt.
 - Account-synced appearance and profile avatar.
-- Native Guilds: Guild creation and editing, public Bazaar discovery, invitations, membership management, Guild chat with Realtime updates, member study statuses, and the public Studying Now directory. Guild banner and picture uploads use the existing `coolanas-guild-assets` bucket.
-- Guild screens reuse the account-owned stopwatch; they do not create a second or aggregate Guild timer.
 
-The stopwatch terminal and analytics are separate systems. The terminal stores the current account stopwatch state. Analytics store completed intervals for reporting. Direct-message payloads use the website's current v0 plaintext format; this Android implementation does not claim end-to-end encryption. Message notifications use an app-side Supabase Realtime subscription, not Firebase Cloud Messaging, so delivery is not guaranteed after Android terminates the app process.
+The stopwatch terminal and analytics are separate systems. The terminal stores the current account stopwatch state. Analytics store completed intervals for reporting. Mobile Buckets uses the authenticated `coolanas-files-b2` actions `ensure_structure`, `exhibitions_list` and `list`: the server-side bucket and file queries are scoped to the current owner, and the client also verifies returned file ownership against the active session. The mobile app does not call shared-bucket listing or shared-bucket opening actions.
 
 ## Technology
 
@@ -66,13 +65,15 @@ To build a distributable APK, use **Build → Generate Signed Bundle / APK → A
 ```text
 app/src/main/java/com/coolanas/app/
   MainActivity.kt             Authentication and app entry point
-  StudyDashboardScreen.kt     Stopwatch controls, subjects, profile menu, Realtime
+  StudyDashboardScreen.kt     Stopwatch controls, navigation, profile menu, Realtime
   StudyAnalyticsScreen.kt     Native Monthly and Calendar analytics
+  StudyBucketsScreen.kt       Owner-scoped bucket and file browsing
+  StudyFlashcardsScreen.kt    Flashcards placeholder
   StudySyncManager.kt         Stopwatch RPC, analytics queue, cloud sync, local cache
   SupabaseClientProvider.kt   Shared Supabase Auth, Functions, PostgREST, Realtime
   ui/theme/Theme.kt           Material 3 light/dark theme
 app/src/main/res/             Android manifest, app label, theme, and launcher assets
-app/src/androidTest/          Emulator Compose launch smoke test
+app/src/androidTest/          Emulator Compose launch and timer notification smoke tests
 gradle/libs.versions.toml     Central dependency and plugin versions
 ```
 

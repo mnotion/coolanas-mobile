@@ -12,7 +12,6 @@ import android.content.pm.PackageManager
 
 object CoolanasNotifications {
     const val TIMER_CHANNEL = "coolanas_timer"
-    const val MESSAGE_CHANNEL = "coolanas_messages"
     const val TIMER_NOTIFICATION_ID = 4101
 
     fun createChannels(context: Context) {
@@ -27,17 +26,6 @@ object CoolanasNotifications {
                 description = "Shows the elapsed time while your Coolanas stopwatch is running."
                 setShowBadge(false)
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-            }
-        )
-        manager.createNotificationChannel(
-            NotificationChannel(
-                MESSAGE_CHANNEL,
-                "Messages",
-                NotificationManager.IMPORTANCE_DEFAULT
-            ).apply {
-                description = "Notifications for new Coolanas direct messages."
-                setShowBadge(true)
-                lockscreenVisibility = Notification.VISIBILITY_PRIVATE
             }
         )
     }
@@ -80,33 +68,5 @@ object CoolanasNotifications {
 
     fun clearTimer(context: Context) {
         context.getSystemService(NotificationManager::class.java).cancel(TIMER_NOTIFICATION_ID)
-    }
-
-    fun notifyMessage(context: Context, senderName: String, body: String, senderId: String) {
-        createChannels(context)
-        if (!notificationsAllowed(context)) return
-        val id = 5000 + Math.floorMod(senderId.hashCode(), 100000)
-        val openApp = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            putExtra(MainActivity.EXTRA_OPEN_MESSAGES, true)
-        }
-        val pending = PendingIntent.getActivity(
-            context,
-            id,
-            openApp,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val text = body.trim().take(180).ifBlank { "You have a new message." }
-        val notification = Notification.Builder(context, MESSAGE_CHANNEL)
-            .setSmallIcon(R.drawable.ic_stat_message)
-            .setContentTitle(senderName.ifBlank { "New Coolanas message" })
-            .setContentText(text)
-            .setStyle(Notification.BigTextStyle().bigText(text))
-            .setContentIntent(pending)
-            .setAutoCancel(true)
-            .setCategory(Notification.CATEGORY_MESSAGE)
-            .setColor(0xFF9B82C7.toInt())
-            .build()
-        context.getSystemService(NotificationManager::class.java).notify(id, notification)
     }
 }
