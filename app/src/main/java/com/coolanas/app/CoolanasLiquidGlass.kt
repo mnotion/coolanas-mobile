@@ -133,7 +133,7 @@ fun CoolanasGlassHost(
 ) {
     val backdrop = rememberLayerBackdrop()
     val backdropRevision = remember { mutableIntStateOf(0) }
-    val refreshBackdrop = remember(backdropRevision) { { backdropRevision.intValue++ } }
+    val refreshBackdrop: () -> Unit = remember(backdropRevision) { { backdropRevision.intValue++; Unit } }
     Box(modifier) {
         Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
             backdropContent()
