@@ -116,6 +116,7 @@ data class CoolanasGlassSettings(
 val LocalCoolanasGlassBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 val LocalCoolanasGlassSettings = staticCompositionLocalOf { CoolanasGlassSettings() }
 private val LocalCoolanasGlassBackdropRevision = staticCompositionLocalOf<State<Int>> { mutableIntStateOf(0) }
+val LocalCoolanasGlassBackdropRefresh = staticCompositionLocalOf<() -> Unit> { {} }
 
 enum class CoolanasGlassProfile {
     Panel,
@@ -132,6 +133,7 @@ fun CoolanasGlassHost(
 ) {
     val backdrop = rememberLayerBackdrop()
     val backdropRevision = remember { mutableIntStateOf(0) }
+    val refreshBackdrop = remember(backdropRevision) { { backdropRevision.intValue++ } }
     Box(modifier) {
         Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
             backdropContent()
@@ -142,7 +144,8 @@ fun CoolanasGlassHost(
         CompositionLocalProvider(
             LocalCoolanasGlassBackdrop provides backdrop,
             LocalCoolanasGlassSettings provides settings,
-            LocalCoolanasGlassBackdropRevision provides backdropRevision
+            LocalCoolanasGlassBackdropRevision provides backdropRevision,
+            LocalCoolanasGlassBackdropRefresh provides refreshBackdrop
         ) {
             Box(Modifier.fillMaxSize(), content = content)
         }
@@ -202,8 +205,8 @@ fun Modifier.coolanasLiquidGlass(
                     // Small controls retain optical displacement but skip the more expensive
                     // blur, vibrancy and per-channel dispersion passes used by larger panels.
                     lens(
-                        (settings.refractionHeightDp * 0.88f * renderScale).dp.toPx(),
-                        (settings.refractionAmountDp * 0.88f * renderScale).dp.toPx(),
+                        (settings.refractionHeightDp * renderScale).dp.toPx(),
+                        (settings.refractionAmountDp * renderScale).dp.toPx(),
                         depthEffect = true,
                         chromaticAberration = false
                     )

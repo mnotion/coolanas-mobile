@@ -7,6 +7,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -42,6 +44,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.realtime.PostgresAction
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.Job
 import io.github.jan.supabase.realtime.broadcastFlow
@@ -246,6 +250,7 @@ private fun downloadMessagingAvatar(imageUrl: String?): Bitmap? {
 @Composable
 fun StudyMessagingScreen(userId: String) {
     val scope = rememberCoroutineScope()
+    val refreshGlassBackdrop = LocalCoolanasGlassBackdropRefresh.current
     var friends by remember(userId) { mutableStateOf<List<CoolanasFriendRow>>(emptyList()) }
     var requests by remember(userId) { mutableStateOf<List<CoolanasFriendRequestRow>>(emptyList()) }
     var search by remember(userId) { mutableStateOf("") }
@@ -447,7 +452,12 @@ fun StudyMessagingScreen(userId: String) {
         }
     }
 
-    LaunchedEffect(messages.size) {
+    LaunchedEffect(messageListState) {
+        snapshotFlow { messageListState.firstVisibleItemIndex to messageListState.firstVisibleItemScrollOffset }
+            .collect { refreshGlassBackdrop() }
+    }
+    LaunchedEffect(messages.size, remoteTyping) {
+        refreshGlassBackdrop()
         if (messages.isNotEmpty()) messageListState.animateScrollToItem(messages.lastIndex)
     }
 
@@ -639,30 +649,35 @@ fun StudyMessagingScreen(userId: String) {
                 targetState = addFriendMode,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 transitionSpec = {
-                    (fadeIn(tween(170)) +
+                    (fadeIn(tween(130)) +
+                        expandVertically(
+                            expandFrom = Alignment.Top,
+                            animationSpec = spring(dampingRatio = 0.32f, stiffness = 520f)
+                        ) +
                         scaleIn(
-                            initialScale = 0.82f,
-                            animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioLowBouncy,
-                                stiffness = Spring.StiffnessMediumLow
-                            )
+                            initialScale = 0.70f,
+                            animationSpec = spring(dampingRatio = 0.30f, stiffness = 520f)
                         ) +
                         slideInVertically(
-                            initialOffsetY = { it / 14 },
-                            animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioLowBouncy,
-                                stiffness = Spring.StiffnessMediumLow
-                            )
+                            initialOffsetY = { it / 7 },
+                            animationSpec = spring(dampingRatio = 0.32f, stiffness = 520f)
                         )) togetherWith
-                        (fadeOut(tween(110)) +
+                        (fadeOut(tween(100)) +
+                            shrinkVertically(
+                                shrinkTowards = Alignment.Top,
+                                animationSpec = spring(dampingRatio = 0.58f, stiffness = 460f)
+                            ) +
                             scaleOut(
-                                targetScale = 0.90f,
+                                targetScale = 0.88f,
                                 animationSpec = spring(
-                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                    dampingRatio = Spring.DampingRatioMediumBouncy,
                                     stiffness = Spring.StiffnessMedium
                                 )
                             ) +
-                            slideOutVertically(targetOffsetY = { -it / 18 }, animationSpec = tween(110)))
+                            slideOutVertically(
+                                targetOffsetY = { -it / 12 },
+                                animationSpec = spring(dampingRatio = 0.55f, stiffness = 460f)
+                            ))
                 },
                 label = "new-message-gooey-transition"
             ) { showAddFriend ->

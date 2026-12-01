@@ -54,6 +54,7 @@ import io.github.jan.supabase.realtime.decodeRecord
 import io.github.jan.supabase.realtime.postgresChangeFlow
 import io.github.jan.supabase.realtime.realtime
 import io.github.jan.supabase.storage.storage
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -1141,7 +1142,15 @@ private fun GuildChatContent(
     onBack: () -> Unit, onDraftChange: (String) -> Unit, onSend: () -> Unit, onGuildInfo: () -> Unit
 ) {
     val listState = rememberLazyListState()
-    LaunchedEffect(messages.size) { if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex) }
+    val refreshGlassBackdrop = LocalCoolanasGlassBackdropRefresh.current
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+            .collect { refreshGlassBackdrop() }
+    }
+    LaunchedEffect(messages.size) {
+        refreshGlassBackdrop()
+        if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
+    }
     Column(Modifier.fillMaxSize()) {
         GuildSubHeader(guild?.name ?: "Guild chat", "# general", onBack, "ⓘ", onGuildInfo)
         LazyColumn(

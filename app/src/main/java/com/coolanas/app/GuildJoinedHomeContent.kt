@@ -130,6 +130,11 @@ internal fun GuildJoinedHomeContent(
     var loadingOlder by remember(guild.id) { mutableStateOf(false) }
 
     val listState = rememberLazyListState()
+    val refreshGlassBackdrop = LocalCoolanasGlassBackdropRefresh.current
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+            .collect { refreshGlassBackdrop() }
+    }
     val latestMessages by rememberUpdatedState(messages)
 
     // When a sender group is only partially visible at the top of the viewport,
@@ -673,8 +678,12 @@ private fun GuildMobileMessageRow(
             Box(
                 modifier = Modifier
                     .widthIn(max = bubbleMaxWidth)
-                    .clip(bubbleShape)
-                    .background(bubbleBackground)
+                    .coolanasLiquidGlass(
+                        shape = bubbleShape,
+                        tint = bubbleBackground.copy(alpha = 0.94f),
+                        opacityMultiplier = 1.22f,
+                        profile = CoolanasGlassProfile.Control
+                    )
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
                 Text(
@@ -776,12 +785,10 @@ private fun GuildMobileComposer(
         androidx.compose.foundation.Canvas(
             Modifier
                 .size(34.dp)
-                .clip(CircleShape)
-                .background(if (enabled) GuildJoinedBlue.copy(alpha = 0.16f) else muted.copy(alpha = 0.10f))
-                .clickable(
-                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                    indication = null,
+                .coolanasGlassClickable(
+                    shape = CircleShape,
                     enabled = enabled,
+                    tint = GuildJoinedBlue.copy(alpha = if (enabled) 0.92f else 0.35f),
                     onClick = sendMessage
                 )
                 .semantics { contentDescription = "Send message" }
