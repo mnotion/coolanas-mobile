@@ -113,7 +113,7 @@ fun StudyBucketsScreen(userId: String) {
             val personalBuckets = bucketPayload["exhibitions"]?.jsonArray
                 ?.mapNotNull { runCatching { Json.decodeFromJsonElement<CoolanasBucketItem>(it) }.getOrNull() }
                 .orEmpty()
-                .filter { it.id in ownedIds && it.itemType == "folder" }
+                .filter { it.ownerId == userId && it.id in ownedIds && it.itemType == "folder" }
 
             ownedFiles = files
             buckets = personalBuckets
