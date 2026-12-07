@@ -21,10 +21,10 @@ jobs:
       - name: Record APK build run ID
         run: |
           printf 'run_id=%s\nrun_number=%s\nsource_sha=%s\n' \
-            "$GITHUB_RUN_ID" "$GITHUB_RUN_NUMBER" "$GITHUB_SHA" > .github/android-build-latest.txt
+            "$GITHUB_RUN_ID" "$GITHUB_RUN_NUMBER" "$GITHUB_SHA" > .github/argonapp-android-build-latest.txt
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add .github/android-build-latest.txt
+          git add .github/argonapp-android-build-latest.txt
           git commit -m "Record APK build run ID [skip ci]" || true
           git push || echo "Could not publish build run metadata; continuing with APK build."
       - name: Set up JDK 25
@@ -46,7 +46,7 @@ jobs:
         id: upload_apk
         uses: actions/upload-artifact@v4
         with:
-          name: coolanas-android-debug-apk
+          name: argonapp-android-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
@@ -58,10 +58,10 @@ jobs:
             "$GITHUB_RUN_ID" \
             "${{ steps.upload_apk.outputs.artifact-id }}" \
             "$GITHUB_RUN_NUMBER" \
-            "$GITHUB_SHA" > .github/android-build-latest.txt
+            "$GITHUB_SHA" > .github/argonapp-android-build-latest.txt
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add .github/android-build-latest.txt
+          git add .github/argonapp-android-build-latest.txt
           git commit -m "Record APK artifact metadata [skip ci]"
           git push
       - name: Enable KVM
@@ -86,10 +86,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG_NAME="android-build-${{ github.run_number }}"
+          TAG_NAME="argonapp-android-build-${{ github.run_number }}"
           gh release create "$TAG_NAME" app/build/outputs/apk/debug/app-debug.apk \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
-            --title "Coolanas Android build ${{ github.run_number }}" \
+            --title "Argonapp Android build ${{ github.run_number }}" \
             --notes "Debug APK built from commit $GITHUB_SHA."
 
