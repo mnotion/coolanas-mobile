@@ -19,7 +19,7 @@ class StudyTimerNotificationService : Service() {
         private const val EXTRA_SUBJECT = "subject"
 
         fun show(context: Context, elapsedMs: Long, subject: String) {
-            if (!CoolanasNotifications.notificationsAllowed(context)) return
+            if (!ArgonappNotifications.notificationsAllowed(context)) return
             val intent = Intent(context, StudyTimerNotificationService::class.java).apply {
                 action = ACTION_START
                 putExtra(EXTRA_ELAPSED_MS, elapsedMs.coerceAtLeast(0L))
@@ -41,8 +41,8 @@ class StudyTimerNotificationService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        CoolanasNotifications.createChannels(this)
-        if (intent?.action != ACTION_START || !CoolanasNotifications.notificationsAllowed(this)) {
+        ArgonappNotifications.createChannels(this)
+        if (intent?.action != ACTION_START || !ArgonappNotifications.notificationsAllowed(this)) {
             stopForeground(STOP_FOREGROUND_REMOVE)
             isRunningForeground = false
             stopSelf()
@@ -52,7 +52,7 @@ class StudyTimerNotificationService : Service() {
         val elapsed = intent.getLongExtra(EXTRA_ELAPSED_MS, 0L).coerceAtLeast(0L)
         val subject = intent.getStringExtra(EXTRA_SUBJECT).orEmpty()
         startForeground(
-            CoolanasNotifications.TIMER_NOTIFICATION_ID,
+            ArgonappNotifications.TIMER_NOTIFICATION_ID,
             buildTimerNotification(elapsed, subject)
         )
         isRunningForeground = true
@@ -70,14 +70,14 @@ class StudyTimerNotificationService : Service() {
         }
         val pending = PendingIntent.getActivity(
             this,
-            CoolanasNotifications.TIMER_NOTIFICATION_ID,
+            ArgonappNotifications.TIMER_NOTIFICATION_ID,
             openApp,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val whenMillis = System.currentTimeMillis() - elapsedMs
-        return Notification.Builder(this, CoolanasNotifications.TIMER_CHANNEL)
+        return Notification.Builder(this, ArgonappNotifications.TIMER_CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_timer)
-            .setContentTitle("Coolanas · Study timer")
+            .setContentTitle("Argonapp · Study timer")
             .setContentText(if (subject.isBlank()) "Studying" else "Studying · $subject")
             .setWhen(whenMillis)
             .setUsesChronometer(true)
