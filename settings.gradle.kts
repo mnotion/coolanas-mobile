@@ -19,6 +19,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "coolanas"
+rootProject.name = "argonapp"
 include(":app")
  
