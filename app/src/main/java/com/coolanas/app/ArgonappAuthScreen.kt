@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -150,20 +151,18 @@ fun ArgonappAuthScreen(
 
     fun startSocial(provider: String) {
         runAuth {
-            withContext(kotlinx.coroutines.Dispatchers.IO) {
-                when (provider) {
-                    "google" -> SupabaseClientProvider.client.auth.signInWith(
-                        Google,
-                        redirectUrl = ARGONAPP_AUTH_REDIRECT
-                    )
-                    "discord" -> SupabaseClientProvider.client.auth.signInWith(
-                        Discord,
-                        redirectUrl = ARGONAPP_AUTH_REDIRECT
-                    ) {
-                        // Keep Discord identities distinct from accounts that happen to
-                        // share a verified email address, matching the web sign-in flow.
-                        scopes.add("identify")
-                    }
+            when (provider) {
+                "google" -> SupabaseClientProvider.client.auth.signInWith(
+                    Google,
+                    redirectUrl = ARGONAPP_AUTH_REDIRECT
+                )
+                "discord" -> SupabaseClientProvider.client.auth.signInWith(
+                    Discord,
+                    redirectUrl = ARGONAPP_AUTH_REDIRECT
+                ) {
+                    // Keep Discord identities distinct from accounts that happen to
+                    // share a verified email address, matching the web sign-in flow.
+                    scopes.add("identify")
                 }
             }
         }
@@ -589,6 +588,7 @@ private fun SocialAuthButton(
     Box(
         modifier = Modifier
             .size(46.dp)
+            .testTag("argonapp-" + label.lowercase())
             .clip(CircleShape)
             .background(Color.White)
             .border(1.dp, Color(0xFFD9D9D9), CircleShape)
