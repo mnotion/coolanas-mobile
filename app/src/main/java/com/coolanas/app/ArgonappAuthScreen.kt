@@ -504,13 +504,13 @@ private fun AuthTextField(
                 .padding(start = 4.dp, top = 4.dp)
                 .background(Color(0xFF111111), shape)
         )
-        Row(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color.White, shape)
                 .border(1.5.dp, Color(0xFF111111), shape)
                 .padding(horizontal = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
+            contentAlignment = Alignment.CenterStart
         ) {
             if (value.isEmpty()) {
                 Text(
