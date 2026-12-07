@@ -367,7 +367,7 @@ private fun AuthModeSwitch(
             fontSize = 14.sp,
             fontWeight = FontWeight.Bold,
             textDecoration = if (!signUpMode) TextDecoration.Underline else TextDecoration.None,
-            modifier = Modifier.clickable(enabled = enabled) { onToggle(false) }
+            modifier = Modifier.testTag("argonapp-login-toggle").clickable(enabled = enabled) { onToggle(false) }
         )
         Spacer(Modifier.width(15.dp))
         Box(
@@ -400,7 +400,7 @@ private fun AuthModeSwitch(
             fontSize = 14.sp,
             fontWeight = FontWeight.Bold,
             textDecoration = if (signUpMode) TextDecoration.Underline else TextDecoration.None,
-            modifier = Modifier.clickable(enabled = enabled) { onToggle(true) }
+            modifier = Modifier.testTag("argonapp-signup-toggle").clickable(enabled = enabled) { onToggle(true) }
         )
     }
 }
