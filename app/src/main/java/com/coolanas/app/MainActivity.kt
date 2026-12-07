@@ -53,11 +53,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         studySyncManager = StudySyncManager(applicationContext)
-        CoolanasNotifications.createChannels(applicationContext)
+        ArgonappNotifications.createChannels(applicationContext)
         handleAuthDeeplink(intent)
 
         setContent {
-            var accountProfile by remember { mutableStateOf(CoolanasAccountProfile()) }
+            var accountProfile by remember { mutableStateOf(ArgonappAccountProfile()) }
             var authenticatedUserId by remember { mutableStateOf<String?>(null) }
             var authError by remember { mutableStateOf<String?>(null) }
             var syncTrigger by remember { mutableIntStateOf(0) }
@@ -73,7 +73,7 @@ class MainActivity : ComponentActivity() {
                 if (
                     Build.VERSION.SDK_INT >= 33 &&
                     !asked &&
-                    !CoolanasNotifications.notificationsAllowed(this@MainActivity)
+                    !ArgonappNotifications.notificationsAllowed(this@MainActivity)
                 ) {
                     prefs.edit().putBoolean("asked_once", true).apply()
                     notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -105,7 +105,7 @@ class MainActivity : ComponentActivity() {
                                             }
                                         }
 
-                                    accountProfile = CoolanasAccountProfile(
+                                    accountProfile = ArgonappAccountProfile(
                                         name = metadataValue("full_name", "name", "user_name", "username")
                                             ?: user?.email ?: "Account",
                                         email = user?.email.orEmpty(),
@@ -123,7 +123,7 @@ class MainActivity : ComponentActivity() {
                                     authenticatedUserId = null
                                     activeUserId = null
                                     StudyTimerNotificationService.hide(applicationContext)
-                                    accountProfile = CoolanasAccountProfile()
+                                    accountProfile = ArgonappAccountProfile()
                                 }
 
                                 else -> Unit
