@@ -43,7 +43,7 @@ class MainActivitySmokeTest {
     @Test
     fun signupModeIsAvailable() {
         composeRule.waitUntil(timeoutMillis = 15_000L) {
-            composeRule.onNodeWithText("Let's go!").fetchSemanticsNodeOrNull() != null
+            composeRule.onAllNodesWithText("Let's go!").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag("argonapp-signup-toggle").performClick()
         composeRule.onNodeWithText("Confirm!").assertIsDisplayed()
