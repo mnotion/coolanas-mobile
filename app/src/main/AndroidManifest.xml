@@ -15,7 +15,7 @@
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Coolanas">
+        android:theme="@style/Theme.Argonapp">
         <service
             android:name=".StudyTimerNotificationService"
             android:exported="false"
@@ -27,12 +27,14 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:theme="@style/Theme.Coolanas">
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.Argonapp">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="coolanas" android:host="auth-callback" />
+                <data android:scheme="argonapp" android:host="auth-callback" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

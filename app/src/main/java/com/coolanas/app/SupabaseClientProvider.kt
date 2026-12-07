@@ -15,7 +15,7 @@ object SupabaseClientProvider {
     ) {
         install(Auth) {
             flowType = FlowType.PKCE
-            scheme = "coolanas"
+            scheme = "argonapp"
             host = "auth-callback"
         }
         install(Functions)

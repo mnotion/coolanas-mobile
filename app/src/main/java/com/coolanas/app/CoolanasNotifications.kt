@@ -10,7 +10,7 @@ import android.os.Build
 import android.Manifest
 import android.content.pm.PackageManager
 
-object CoolanasNotifications {
+object ArgonappNotifications {
     const val TIMER_CHANNEL = "coolanas_timer"
     const val TIMER_NOTIFICATION_ID = 4101
 
@@ -23,7 +23,7 @@ object CoolanasNotifications {
                 "Study timer",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Shows the elapsed time while your Coolanas stopwatch is running."
+                description = "Shows the elapsed time while your Argonapp stopwatch is running."
                 setShowBadge(false)
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             }
@@ -51,7 +51,7 @@ object CoolanasNotifications {
         )
         val notification = Notification.Builder(context, TIMER_CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_timer)
-            .setContentTitle("Coolanas · Study timer")
+            .setContentTitle("Argonapp · Study timer")
             .setContentText(if (subject.isBlank()) "Studying" else "Studying · $subject")
             .setWhen(System.currentTimeMillis() - elapsedMs.coerceAtLeast(0L))
             .setUsesChronometer(true)

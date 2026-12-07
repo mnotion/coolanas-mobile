@@ -1,58 +1,37 @@
 package com.coolanas.app
 
-import android.content.Intent
 import android.Manifest
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
-import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.coolanas.app.ui.theme.CoolanasTheme
+import com.coolanas.app.ui.theme.ArgonappTheme
 import io.github.jan.supabase.annotations.SupabaseExperimental
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.handleDeeplinks
-import io.github.jan.supabase.auth.providers.Google
 import io.github.jan.supabase.auth.status.SessionStatus
-import kotlinx.serialization.json.JsonObject
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private var errorReporter: ((String) -> Unit)? = null
@@ -74,36 +53,42 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         studySyncManager = StudySyncManager(applicationContext)
-        CoolanasNotifications.createChannels(applicationContext)
+        ArgonappNotifications.createChannels(applicationContext)
         handleAuthDeeplink(intent)
+
         setContent {
-            var accountProfile by remember { mutableStateOf(CoolanasAccountProfile()) }
+            var accountProfile by remember { mutableStateOf(ArgonappAccountProfile()) }
+            var authenticatedUserId by remember { mutableStateOf<String?>(null) }
+            var authError by remember { mutableStateOf<String?>(null) }
+            var syncTrigger by remember { mutableIntStateOf(0) }
+            val scope = rememberCoroutineScope()
             val notificationPermissionLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.RequestPermission(),
                 onResult = { }
             )
+
             LaunchedEffect(Unit) {
-                val prefs = getSharedPreferences("coolanas_notification_permission", MODE_PRIVATE)
+                val prefs = getSharedPreferences("argonapp_notification_permission", MODE_PRIVATE)
                 val asked = prefs.getBoolean("asked_once", false)
-                if (Build.VERSION.SDK_INT >= 33 && !asked && !CoolanasNotifications.notificationsAllowed(this@MainActivity)) {
+                if (
+                    Build.VERSION.SDK_INT >= 33 &&
+                    !asked &&
+                    !ArgonappNotifications.notificationsAllowed(this@MainActivity)
+                ) {
                     prefs.edit().putBoolean("asked_once", true).apply()
                     notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
             }
-            CoolanasTheme() {
-                var authenticatedUserId by remember { mutableStateOf<String?>(null) }
-                var isStartingLogin by remember { mutableStateOf(false) }
-                var errorLog by remember { mutableStateOf<String?>(null) }
-                var syncTrigger by remember { mutableIntStateOf(0) }
-                val scope = rememberCoroutineScope()
 
+            ArgonappTheme {
                 LaunchedEffect(Unit) {
-                    errorReporter = { message -> errorLog = message }
+                    errorReporter = { message -> authError = message }
                     networkSyncSignal = { syncTrigger++ }
                     pendingAuthError?.let {
-                        errorLog = it
+                        authError = it
                         pendingAuthError = null
                     }
+
                     try {
                         SupabaseClientProvider.client.auth.sessionStatus.collect { status ->
                             when (status) {
@@ -113,31 +98,40 @@ class MainActivity : ComponentActivity() {
                                     val metadata = user?.userMetadata
                                     fun metadataValue(vararg keys: String): String? =
                                         keys.firstNotNullOfOrNull { key ->
-                                            try { metadata?.get(key)?.jsonPrimitive?.contentOrNull }
-                                            catch (_: Exception) { null }
+                                            try {
+                                                metadata?.get(key)?.jsonPrimitive?.contentOrNull
+                                            } catch (_: Exception) {
+                                                null
+                                            }
                                         }
-                                    accountProfile = CoolanasAccountProfile(
-                                        name = metadataValue("full_name", "name", "user_name")
+
+                                    accountProfile = ArgonappAccountProfile(
+                                        name = metadataValue("full_name", "name", "user_name", "username")
                                             ?: user?.email ?: "Account",
                                         email = user?.email.orEmpty(),
                                         googleAvatarUrl = metadataValue("avatar_url", "picture")
                                     )
                                     authenticatedUserId = userId
                                     activeUserId = userId
-                                    if (userId != null) StudySyncWorker.enqueue(applicationContext, userId)
+                                    authError = null
+                                    if (userId != null) {
+                                        StudySyncWorker.enqueue(applicationContext, userId)
+                                    }
                                 }
+
                                 is SessionStatus.NotAuthenticated -> {
                                     authenticatedUserId = null
                                     activeUserId = null
                                     StudyTimerNotificationService.hide(applicationContext)
-                                    accountProfile = CoolanasAccountProfile()
+                                    accountProfile = ArgonappAccountProfile()
                                 }
+
                                 else -> Unit
                             }
                         }
                     } catch (error: Exception) {
                         reportAuthError(
-                            "Could not read login state: ${error.message ?: error::class.java.simpleName}",
+                            "Could not read login state: \${error.message ?: error::class.java.simpleName}",
                             error
                         )
                     }
@@ -145,23 +139,9 @@ class MainActivity : ComponentActivity() {
 
                 Surface(
                     modifier = Modifier.fillMaxSize().testTag("app-root"),
-                    color = MaterialTheme.colorScheme.background,
+                    color = MaterialTheme.colorScheme.background
                 ) {
                     val userId = authenticatedUserId
-                    var fullscreenAuthStateInitialized by remember { mutableStateOf(false) }
-                    var lastFullscreenUserId by remember { mutableStateOf<String?>(null) }
-                    SideEffect {
-                        if (!fullscreenAuthStateInitialized || lastFullscreenUserId != userId) {
-                            fullscreenAuthStateInitialized = true
-                            lastFullscreenUserId = userId
-                            val fullscreenFlag = WindowManager.LayoutParams.FLAG_FULLSCREEN
-                            if (userId != null) {
-                                window.setFlags(fullscreenFlag, fullscreenFlag)
-                            } else {
-                                window.clearFlags(fullscreenFlag)
-                            }
-                        }
-                    }
                     if (userId != null) {
                         StudyDashboardScreen(
                             userId = userId,
@@ -172,9 +152,10 @@ class MainActivity : ComponentActivity() {
                                 scope.launch {
                                     try {
                                         SupabaseClientProvider.client.auth.signOut()
+                                        authError = null
                                     } catch (error: Exception) {
                                         reportAuthError(
-                                            "Could not sign out: ${error.message ?: error::class.java.simpleName}",
+                                            "Could not sign out: \${error.message ?: error::class.java.simpleName}",
                                             error
                                         )
                                     }
@@ -182,96 +163,14 @@ class MainActivity : ComponentActivity() {
                             }
                         )
                     } else {
-                        val loginGlassSettings = remember {
-                            CoolanasGlassSettings.load(applicationContext)
-                        }
-                        CoolanasGlassHost(
-                            settings = loginGlassSettings,
-                            modifier = Modifier.fillMaxSize(),
-                            backdropContent = {
-                                val dark = isSystemInDarkTheme()
-                                Box(
-                                    Modifier.fillMaxSize().background(
-                                        Brush.linearGradient(
-                                            if (dark) listOf(
-                                                Color(0xFF08111F),
-                                                Color(0xFF182B48),
-                                                Color(0xFF241B35)
-                                            ) else listOf(
-                                                Color(0xFFF4F8FF),
-                                                Color(0xFFDCEBFC),
-                                                Color(0xFFEDE4FA)
-                                            )
-                                        )
-                                    )
-                                )
-                            },
-                            content = {
-                                Column(
-                                    modifier = Modifier.fillMaxSize().padding(28.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center,
-                                ) {
-                            Text(
-                                text = "Coolanas",
-                                fontSize = 34.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                            Spacer(Modifier.height(36.dp))
-                            Surface(
-                                modifier = Modifier
-                                    .coolanasGlassClickable(shape = RoundedCornerShape(12.dp)) {
-                                        if (!isStartingLogin) {
-                                            isStartingLogin = true
-                                            errorLog = null
-                                            scope.launch {
-                                                try {
-                                                    SupabaseClientProvider.client.auth.signInWith(Google)
-                                                } catch (error: Exception) {
-                                                    reportAuthError(
-                                                        "Could not start Google sign-in: ${error.message ?: error::class.java.simpleName}",
-                                                        error,
-                                                    )
-                                                } finally {
-                                                    isStartingLogin = false
-                                                }
-                                            }
-                                        }
-                                    },
-                                color = Color.Transparent,
-                                contentColor = MaterialTheme.colorScheme.onPrimary,
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Text(
-                                    if (isStartingLogin) "Opening Google…" else "Continue with Google",
-                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-                                    color = MaterialTheme.colorScheme.onPrimary
-                                )
-                            }
-
-                            if (errorLog != null) {
-                                Spacer(Modifier.height(24.dp))
-                                Surface(
-                                    color = MaterialTheme.colorScheme.errorContainer,
-                                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                                    shape = RoundedCornerShape(10.dp),
-                                ) {
-                                    Column(Modifier.padding(14.dp)) {
-                                        Text("Error log", fontWeight = FontWeight.Bold)
-                                        Spacer(Modifier.height(6.dp))
-                                        Text(errorLog ?: "")
-                                    }
-                                }
-                            }
-                                }
-                            }
+                        ArgonappAuthScreen(
+                            externalError = authError,
+                            onDismissExternalError = { authError = null }
                         )
                     }
                 }
             }
         }
-
     }
 
     override fun onStart() {
@@ -285,8 +184,10 @@ class MainActivity : ComponentActivity() {
             }
             val active = connectivity.activeNetwork
             val capabilities = active?.let(connectivity::getNetworkCapabilities)
-            if (capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
-                capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
+            if (
+                capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
+                capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            ) {
                 signalNetworkSync()
             }
         } catch (error: SecurityException) {
@@ -296,8 +197,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         CoolanasAppRuntime.isForeground = false
-        // The account-owned Supabase terminal keeps running independently of the app process.
-        // WorkManager only flushes completed analytics events already queued locally.
         activeUserId?.let { userId ->
             StudySyncWorker.enqueue(applicationContext, userId)
         }
@@ -325,31 +224,28 @@ class MainActivity : ComponentActivity() {
         handleAuthDeeplink(intent)
     }
 
+    @OptIn(SupabaseExperimental::class)
     private fun handleAuthDeeplink(callbackIntent: Intent) {
         try {
             SupabaseClientProvider.client.handleDeeplinks(
                 callbackIntent,
                 onError = { error ->
                     reportAuthError(
-                        "Authentication callback failed: ${error.message ?: error::class.java.simpleName}",
+                        "Authentication callback failed: \${error.message ?: error::class.java.simpleName}",
                         error
                     )
-                },
+                }
             )
         } catch (error: Exception) {
             reportAuthError(
-                "Authentication callback failed: ${error.message ?: error::class.java.simpleName}",
+                "Authentication callback failed: \${error.message ?: error::class.java.simpleName}",
                 error
             )
         }
     }
 
     private fun reportAuthError(message: String, error: Throwable? = null) {
-        if (error != null) {
-            Log.e(LOG_TAG, message, error)
-        } else {
-            Log.e(LOG_TAG, message)
-        }
+        if (error != null) Log.e(LOG_TAG, message, error) else Log.e(LOG_TAG, message)
         runOnUiThread {
             val reporter = errorReporter
             if (reporter != null) reporter(message) else pendingAuthError = message
@@ -357,6 +253,6 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
-        private const val LOG_TAG = "CoolanasAuth"
+        private const val LOG_TAG = "ArgonappAuth"
     }
 }

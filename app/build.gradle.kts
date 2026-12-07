@@ -12,8 +12,8 @@ android {
         applicationId = "com.coolanas.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "SUPABASE_URL", "\"https://nacwftrsdpglzrhasmit.supabase.co\"")
@@ -51,7 +51,6 @@ dependencies {
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
-    implementation("io.github.kyant0:backdrop:2.0.1")
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     testImplementation(libs.junit)

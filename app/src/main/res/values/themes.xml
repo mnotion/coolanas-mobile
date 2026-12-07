@@ -1,5 +1,10 @@
 <resources>
-    <style name="Theme.Coolanas" parent="@android:style/Theme.Material.Light.NoActionBar">
+    <style name="Theme.Argonapp" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:forceDarkAllowed">false</item>
+        <item name="android:colorAccent">#111111</item>
+        <item name="android:statusBarColor">#FFFFFF</item>
+        <item name="android:navigationBarColor">#FFFFFF</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
     </style>
 </resources>
