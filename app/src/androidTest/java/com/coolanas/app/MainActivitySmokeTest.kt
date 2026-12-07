@@ -5,6 +5,8 @@ import android.app.NotificationManager
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.rule.GrantPermissionRule
 import org.junit.Assert.assertNotNull
@@ -28,7 +30,7 @@ class MainActivitySmokeTest {
     @Test
     fun appLaunchesAndShowsArgonappLogin() {
         composeRule.waitUntil(timeoutMillis = 15_000L) {
-            composeRule.onNodeWithText("Let's go!").fetchSemanticsNodeOrNull() != null
+            composeRule.onAllNodesWithText("Let's go!").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag("app-root").assertIsDisplayed()
         composeRule.onNodeWithText("Username").assertIsDisplayed()
@@ -43,7 +45,7 @@ class MainActivitySmokeTest {
         composeRule.waitUntil(timeoutMillis = 15_000L) {
             composeRule.onNodeWithText("Let's go!").fetchSemanticsNodeOrNull() != null
         }
-        composeRule.onNodeWithText("Sign up").performClick()
+        composeRule.onNodeWithTag("argonapp-signup-toggle").performClick()
         composeRule.onNodeWithText("Confirm!").assertIsDisplayed()
         composeRule.onNodeWithText("Password (6+ characters)").assertIsDisplayed()
     }
