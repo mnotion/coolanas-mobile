@@ -125,7 +125,7 @@ private fun updateStudyTimerNotification(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun StudyDashboardScreen(
+fun LegacyStudyDashboardScreen(
     userId: String,
     repository: StudySyncManager,
     syncVersion: Int,
