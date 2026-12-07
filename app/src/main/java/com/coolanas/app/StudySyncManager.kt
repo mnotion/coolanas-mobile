@@ -169,16 +169,8 @@ class StudySyncManager(context: Context) {
         private val globalSyncMutex = Mutex()
         private val accountStateLock = Any()
         const val WORK_NAME_PREFIX = "coolanas-study-sync-"
-        val defaultSubjects = listOf(
-            StudySubject("Maths", 0),
-            StudySubject("English", 0),
-            StudySubject("Biology", 0),
-            StudySubject("Chemistry", 0),
-            StudySubject("Physics", 0),
-            StudySubject("History", 0),
-            StudySubject("Geography", 0),
-            StudySubject("Computer Science", 0)
-        )
+        // The Argonplat dashboard starts with no subjects; the user adds their own.
+        val defaultSubjects = emptyList<StudySubject>()
         val subjectPalette = listOf(
             0xFFE7E7E7.toInt(), 0xFFF6CACA.toInt(), 0xFFF6DFAA.toInt(), 0xFFD9EDBD.toInt(),
             0xFFC9E7EF.toInt(), 0xFFD7D0F2.toInt(), 0xFFF0CCE8.toInt()
