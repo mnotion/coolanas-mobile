@@ -20,7 +20,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -39,7 +38,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -191,14 +190,16 @@ fun StudyDashboardScreen(
     var draggingTaskId by remember(userId) { mutableStateOf<String?>(null) }
     var taskRevision by remember(userId) { mutableIntStateOf(0) }
 
+    val darkMode = isSystemInDarkTheme()
     val timerRunning = timer.startedAtMs != null
     val timerPaused = !timerRunning && timer.elapsedMs > 0L
     val taskDayLocked = taskSnapshot.taskDays.firstOrNull { it.date == argonDateKey() }?.locked == true
+    val focusMode = timerRunning || timerPaused
     val activeSubject = timer.runningSubject ?: selectedSubject
     val pageBackground = when {
         timerRunning -> Color(0xFF201D22)
         timerPaused -> Color(0xFFB29D4A)
-        MaterialTheme.colorScheme.background == Color(0xFF17191D) -> Color(0xFF17191D)
+        darkMode -> Color(0xFF17191D)
         else -> Color(0xFFDEDEDE)
     }
     val animatedBackground by animateColorAsState(
@@ -440,8 +441,13 @@ fun StudyDashboardScreen(
     ) {
         val availableHeight = maxHeight
         Box(Modifier.fillMaxSize()) {
-            Row(
+            AnimatedVisibility(
+                visible = !focusMode,
                 modifier = Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 14.dp),
+                enter = fadeIn(tween(260)) + slideInVertically(initialOffsetY = { -12 }),
+                exit = fadeOut(tween(200)) + slideOutVertically(targetOffsetY = { -10 })
+            ) {
+            Row(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -582,10 +588,13 @@ fun StudyDashboardScreen(
                     }
                 }
             }
+            }
 
             AnimatedVisibility(
                 visible = entryVisible,
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = availableHeight * 0.335f),
+                modifier = Modifier.align(Alignment.TopCenter).padding(
+                    top = availableHeight * if (focusMode) 0.405f else 0.335f
+                ),
                 enter = fadeIn(tween(550, easing = FastOutSlowInEasing)) +
                     slideInVertically(initialOffsetY = { 16 }, animationSpec = tween(650, easing = FastOutSlowInEasing)),
                 exit = fadeOut(tween(180))
@@ -642,6 +651,11 @@ fun StudyDashboardScreen(
                         )
                     }
 
+                    AnimatedVisibility(
+                        visible = !focusMode,
+                        enter = fadeIn(tween(220)) + slideInVertically(initialOffsetY = { 10 }),
+                        exit = fadeOut(tween(180)) + slideOutVertically(targetOffsetY = { -8 })
+                    ) {
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally),
                         verticalAlignment = Alignment.CenterVertically,
@@ -721,7 +735,26 @@ fun StudyDashboardScreen(
                             }
                         }
                     }
-                    if (statusMessage != null) {
+                    }
+                    AnimatedVisibility(
+                        visible = focusMode && !activeSubject.isNullOrBlank(),
+                        enter = fadeIn(tween(220)),
+                        exit = fadeOut(tween(160))
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.12f),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f))
+                        ) {
+                            Text(
+                                activeSubject.orEmpty(),
+                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+                                color = Color.White.copy(alpha = 0.86f),
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
+                    if (statusMessage != null && !focusMode) {
                         Text(
                             statusMessage.orEmpty(),
                             color = primaryText.copy(alpha = 0.88f),
@@ -734,7 +767,7 @@ fun StudyDashboardScreen(
             }
 
             AnimatedVisibility(
-                visible = taskPanelExpanded,
+                visible = taskPanelExpanded && !focusMode,
                 modifier = Modifier.align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .padding(horizontal = 24.dp, vertical = 24.dp),
@@ -777,7 +810,7 @@ fun StudyDashboardScreen(
                                 )
                                 DashboardSquareButton(
                                     label = if (taskDayLocked) "Unlock today's tasks" else "Lock today's tasks",
-                                    symbol = if (taskDayLocked) "🔒" else "♙",
+                                    symbol = if (taskDayLocked) "🔒" else "⌑",
                                     onClick = {
                                         if (!taskReady) return@DashboardSquareButton
                                         val next = !taskDayLocked
@@ -901,7 +934,7 @@ fun StudyDashboardScreen(
             }
 
             AnimatedVisibility(
-                visible = !taskPanelExpanded,
+                visible = !taskPanelExpanded && !focusMode,
                 modifier = Modifier.align(Alignment.BottomStart).padding(start = 34.dp, bottom = 30.dp),
                 enter = fadeIn(tween(260)) + slideInVertically(initialOffsetY = { 12 }),
                 exit = fadeOut(tween(220)) + slideOutVertically(targetOffsetY = { 12 })
