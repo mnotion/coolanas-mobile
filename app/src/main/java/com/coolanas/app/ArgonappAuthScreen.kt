@@ -300,6 +300,7 @@ internal fun ArgonappWordmark(
 private fun ArgonappCounterReel(fontSize: TextUnit, color: Color) {
     val density = LocalDensity.current
     val lineHeightPx = with(density) { fontSize.toPx() }
+    val lineHeightDp = (lineHeightPx / density.density).dp
     val reelWidth = with(density) { (fontSize.toPx() * 0.59f).toDp() }
     val reel = remember { Animatable(0f) }
 
@@ -323,7 +324,7 @@ private fun ArgonappCounterReel(fontSize: TextUnit, color: Color) {
     Box(
         modifier = Modifier
             .width(reelWidth)
-            .height(fontSize)
+            .height(lineHeightDp)
             .clipToBounds(),
         contentAlignment = Alignment.TopCenter
     ) {
@@ -610,10 +611,10 @@ private fun GoogleMark() {
             size.height - strokeWidth
         )
         val style = Stroke(width = strokeWidth, cap = StrokeCap.Butt)
-        drawArc(Color(0xFF4285F4), -42f, 92f, false, bounds, diameter, style)
-        drawArc(Color(0xFF34A853), 48f, 88f, false, bounds, diameter, style)
-        drawArc(Color(0xFFFBBC05), 136f, 80f, false, bounds, diameter, style)
-        drawArc(Color(0xFFEA4335), 216f, 102f, false, bounds, diameter, style)
+        drawArc(color = Color(0xFF4285F4), startAngle = -42f, sweepAngle = 92f, useCenter = false, topLeft = bounds, size = diameter, style = style)
+        drawArc(color = Color(0xFF34A853), startAngle = 48f, sweepAngle = 88f, useCenter = false, topLeft = bounds, size = diameter, style = style)
+        drawArc(color = Color(0xFFFBBC05), startAngle = 136f, sweepAngle = 80f, useCenter = false, topLeft = bounds, size = diameter, style = style)
+        drawArc(color = Color(0xFFEA4335), startAngle = 216f, sweepAngle = 102f, useCenter = false, topLeft = bounds, size = diameter, style = style)
         drawLine(
             Color(0xFF4285F4),
             androidx.compose.ui.geometry.Offset(size.width * 0.51f, size.height * 0.50f),
