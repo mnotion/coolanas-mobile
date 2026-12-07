@@ -10,7 +10,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateColorAsState
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
@@ -66,7 +66,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.consume
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -433,6 +432,7 @@ fun StudyDashboardScreen(
         modifier = Modifier.fillMaxSize().background(animatedBackground)
     ) {
         val availableHeight = maxHeight
+        val availableWidth = maxWidth
         Box(Modifier.fillMaxSize()) {
             AnimatedVisibility(
                 visible = !focusMode,
@@ -657,7 +657,7 @@ fun StudyDashboardScreen(
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally),
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.widthIn(max = maxWidth - 24.dp).padding(horizontal = 10.dp)
+                        modifier = Modifier.widthIn(max = availableWidth - 24.dp).padding(horizontal = 10.dp)
                     ) {
                         items(subjects, key = { it.name }) { subject ->
                             Box {
@@ -758,7 +758,7 @@ fun StudyDashboardScreen(
                             color = primaryText.copy(alpha = 0.88f),
                             fontSize = 12.sp,
                             textAlign = TextAlign.Center,
-                            modifier = Modifier.widthIn(max = maxWidth - 36.dp).padding(horizontal = 18.dp)
+                            modifier = Modifier.widthIn(max = availableWidth - 36.dp).padding(horizontal = 18.dp)
                         )
                     }
                 }
