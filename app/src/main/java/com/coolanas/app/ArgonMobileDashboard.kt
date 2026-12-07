@@ -125,11 +125,11 @@ private fun updateArgonTimerNotification(
         if (CoolanasAppRuntime.isForeground) {
             StudyTimerNotificationService.show(context, elapsed, subject)
         } else if (!StudyTimerNotificationService.isRunningForeground) {
-            CoolanasNotifications.showBackgroundTimer(context, elapsed, subject)
+            ArgonappNotifications.showBackgroundTimer(context, elapsed, subject)
         }
     } else {
         StudyTimerNotificationService.hide(context)
-        CoolanasNotifications.clearTimer(context)
+        ArgonappNotifications.clearTimer(context)
     }
 }
 
@@ -139,7 +139,7 @@ fun StudyDashboardScreen(
     userId: String,
     repository: StudySyncManager,
     syncVersion: Int,
-    accountProfile: CoolanasAccountProfile,
+    accountProfile: ArgonappAccountProfile,
     onSignOut: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
