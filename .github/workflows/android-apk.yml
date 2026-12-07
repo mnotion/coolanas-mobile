@@ -80,8 +80,19 @@ jobs:
           profile: pixel_2
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-audio -no-boot-anim
-          script: ./gradlew --no-daemon :app:connectedDebugAndroidTest
+          script: ./gradlew --no-daemon :app:connectedDebugAndroidTest --info
 
+
+      - name: Upload Android instrumentation test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: argonapp-android-instrumentation-report
+          path: |
+            app/build/reports/androidTests/connected/debug/**
+            app/build/outputs/androidTest-results/connected/debug/**
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Publish APK release
         env:
           GH_TOKEN: ${{ github.token }}
