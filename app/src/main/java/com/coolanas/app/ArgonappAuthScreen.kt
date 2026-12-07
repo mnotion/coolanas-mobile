@@ -664,7 +664,7 @@ private fun isArgonappUsernameValid(username: String): Boolean {
 private fun usernameEmail(username: String): String {
     val bytes = MessageDigest.getInstance("SHA-256")
         .digest(username.lowercase().toByteArray(Charsets.UTF_8))
-    val hex = bytes.joinToString("") { byte -> "%02x".format(byte) }
+    val hex = bytes.joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
     return "u-$hex@auth.coolanas.com"
 }
 
