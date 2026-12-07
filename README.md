@@ -5,18 +5,17 @@ A native Android companion for Coolanas, built with Kotlin and Jetpack Compose. 
 ## Features
 
 - Google sign-in using Supabase Auth PKCE.
-- Account-owned stopwatch controlled by the shared `coolanas_account_stopwatch_action` database RPC. The server is the source of truth; the app does not maintain a separate timer.
+- A single, minimalist Argonplat-style mobile dashboard. Analytics, Buckets and Flashcards are not exposed as mobile navigation destinations.
+- Account-owned stopwatch controlled by the shared `coolanas_account_stopwatch_action` database RPC. The server remains the source of truth.
 - Supabase Realtime updates for the signed-in account's stopwatch, with a periodic RPC refresh fallback.
-- Subject selection and account-synced subject colours.
-- Completed study-time analytics sent to the existing `coolanas-files-b2` `analytics_sync` action, using the database's `previous_started_at` and `server_now` values for session boundaries.
-- Offline queue and retry for completed analytics records.
-- Native Monthly and Calendar analytics, including daily totals, yearly activity, subject pie charts, hourly activity, historical task snapshots, and a preview of the running interval.
-- Native Buckets browsing backed by the existing Coolanas files API. Bucket and file rows are restricted to the authenticated account; shared buckets are not included in the mobile view.
-- A Flashcards placeholder screen reserved for the future mobile flashcard experience.
+- Account-synced subjects, including add, rename, colour and delete actions. New accounts start with an empty subject list, matching the web dashboard.
+- A personal task list backed by the same `coolanas-files-b2` `tasks_get`, `tasks_save` and `tasks_day_save` actions used by Argonplat. Supports creation, completion, editing, deletion, drag-handle reordering, and daily locking.
+- Account-scoped local task cache and pending sync retry when connectivity returns.
+- Minimal profile and mail controls, including invitation responses.
 - A persistent stopwatch chronometer notification and a first-launch notification permission prompt.
-- Account-synced appearance and profile avatar.
+- Account-synced profile avatar.
 
-The stopwatch terminal and analytics are separate systems. The terminal stores the current account stopwatch state. Analytics store completed intervals for reporting. Mobile Buckets uses the authenticated `coolanas-files-b2` actions `ensure_structure`, `exhibitions_list` and `list`: the server-side bucket and file queries are scoped to the current owner, and the client also verifies returned file ownership against the active session. The mobile app does not call shared-bucket listing or shared-bucket opening actions.
+The stopwatch, subjects and tasks continue to use the existing Coolanas Supabase backend. Task definitions and daily completion/lock snapshots are persisted separately, using the same edge-function contract as the web dashboard. No separate mobile task database or timer terminal has been introduced.
 
 ## Technology
 
@@ -65,8 +64,9 @@ To build a distributable APK, use **Build → Generate Signed Bundle / APK → A
 ```text
 app/src/main/java/com/coolanas/app/
   MainActivity.kt             Authentication and app entry point
-  StudyDashboardScreen.kt     Stopwatch controls, navigation, profile menu, Realtime
-  StudyAnalyticsScreen.kt     Native Monthly and Calendar analytics
+  StudyDashboardScreen.kt     Retired legacy dashboard implementation
+  ArgonMobileDashboard.kt     Minimalist dashboard, stopwatch, subjects and task list
+  StudyAnalyticsScreen.kt     Retained legacy analytics implementation
   StudyBucketsScreen.kt       Owner-scoped bucket and file browsing
   StudyFlashcardsScreen.kt    Flashcards placeholder
   StudySyncManager.kt         Stopwatch RPC, analytics queue, cloud sync, local cache
