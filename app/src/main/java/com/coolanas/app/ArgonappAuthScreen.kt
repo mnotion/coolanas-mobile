@@ -337,7 +337,7 @@ private fun ArgonappCounterReel(fontSize: TextUnit, color: Color) {
             (0..10).forEach { number ->
                 Text(
                     text = (number % 10).toString(),
-                    modifier = Modifier.height(fontSize).fillMaxWidth(),
+                    modifier = Modifier.height(lineHeightDp).fillMaxWidth(),
                     color = color,
                     fontSize = fontSize,
                     lineHeight = fontSize,
