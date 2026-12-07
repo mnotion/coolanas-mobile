@@ -805,18 +805,19 @@ fun StudyDashboardScreen(
                                     label = if (taskDayLocked) "Unlock today's tasks" else "Lock today's tasks",
                                     symbol = if (taskDayLocked) "🔒" else "⌑",
                                     onClick = {
-                                        if (!taskReady) return@DashboardSquareButton
-                                        val next = !taskDayLocked
-                                        scope.launch {
-                                            val saved = withContext(Dispatchers.IO) {
-                                                repository.saveDashboardTaskDayLock(
-                                                    userId, tasks, taskSnapshot, next
-                                                )
+                                        if (taskReady) {
+                                            val next = !taskDayLocked
+                                            scope.launch {
+                                                val saved = withContext(Dispatchers.IO) {
+                                                    repository.saveDashboardTaskDayLock(
+                                                        userId, tasks, taskSnapshot, next
+                                                    )
+                                                }
+                                                taskSnapshot = saved
+                                                taskMessage = if (saved.fromCache) {
+                                                    "Saved on this device. Cloud sync will retry when connected."
+                                                } else null
                                             }
-                                            taskSnapshot = saved
-                                            taskMessage = if (saved.fromCache) {
-                                                "Saved on this device. Cloud sync will retry when connected."
-                                            } else null
                                         }
                                     }
                                 )
