@@ -17,7 +17,7 @@ Username and password accounts use the same coolanas-auth signup function and th
 
 The Android OAuth callback is argonapp://auth-callback. Add this exact URI to Supabase Dashboard → Authentication → URL Configuration → Redirect URLs before testing provider sign-in on a device. Google and Discord should continue to use the existing Supabase provider credentials. The app registers this URI as an Android deep link and passes it as the OAuth redirect target.
 
-The Android applicationId remains com.coolanas.app to preserve upgrade compatibility with existing installations; the visible launcher name and OAuth URI are rebranded to Argonapp.
+The Android applicationId remains com.coolanas.app to retain the existing package identity. However, CI debug APKs may be signed with a different ephemeral debug certificate from a previously installed build. Android will reject an in-place update when the signing certificates differ, so uninstall an older debug build before installing this APK. Account data stored in Supabase is retained; local preferences and cached state are cleared on uninstall. A distributable update should be signed with the same managed release keystore as the previous release.
 
 ## Dashboard and data
 
