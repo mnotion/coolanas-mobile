@@ -53,9 +53,9 @@ class MainActivitySmokeTest {
     @Test
     fun timerNotificationChannelIsAvailable() {
         val context = composeRule.activity
-        CoolanasNotifications.createChannels(context)
+        ArgonappNotifications.createChannels(context)
         val manager = context.getSystemService(NotificationManager::class.java)
-        assertNotNull(manager.getNotificationChannel(CoolanasNotifications.TIMER_CHANNEL))
+        assertNotNull(manager.getNotificationChannel(ArgonappNotifications.TIMER_CHANNEL))
     }
 
     @Test
@@ -65,12 +65,12 @@ class MainActivitySmokeTest {
         try {
             StudyTimerNotificationService.show(context, 65_000L, "Maths")
             composeRule.waitUntil(10_000L) {
-                manager.activeNotifications.any { it.id == CoolanasNotifications.TIMER_NOTIFICATION_ID }
+                manager.activeNotifications.any { it.id == ArgonappNotifications.TIMER_NOTIFICATION_ID }
             }
-            assertTrue(manager.activeNotifications.any { it.id == CoolanasNotifications.TIMER_NOTIFICATION_ID })
+            assertTrue(manager.activeNotifications.any { it.id == ArgonappNotifications.TIMER_NOTIFICATION_ID })
         } finally {
             StudyTimerNotificationService.hide(context)
-            CoolanasNotifications.clearTimer(context)
+            ArgonappNotifications.clearTimer(context)
         }
     }
 }
