@@ -14,7 +14,6 @@ import androidx.compose.animation.core.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -25,12 +24,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -45,8 +42,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.DropdownMenu
@@ -81,7 +76,6 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.DialogProperties
 import io.github.jan.supabase.realtime.PostgresAction
 import io.github.jan.supabase.realtime.channel
 import io.github.jan.supabase.realtime.postgresChangeFlow
@@ -187,7 +181,6 @@ fun StudyDashboardScreen(
     var mailLoading by remember(userId) { mutableStateOf(false) }
     var mailItems by remember(userId) { mutableStateOf(emptyList<CoolanasDashboardMailNotification>()) }
     var entryVisible by remember(userId) { mutableStateOf(false) }
-    var draggingTaskId by remember(userId) { mutableStateOf<String?>(null) }
     var taskRevision by remember(userId) { mutableIntStateOf(0) }
 
     val darkMode = isSystemInDarkTheme()
@@ -510,7 +503,7 @@ fun StudyDashboardScreen(
                                                     runCatching {
                                                         withContext(Dispatchers.IO) {
                                                             repository.respondToDashboardInvitation(
-                                                                notification.invitationId, "accept"
+                                                                notification.invitationId.orEmpty(), "accept"
                                                             )
                                                             repository.loadDashboardMail()
                                                         }
@@ -522,7 +515,7 @@ fun StudyDashboardScreen(
                                                     runCatching {
                                                         withContext(Dispatchers.IO) {
                                                             repository.respondToDashboardInvitation(
-                                                                notification.invitationId, "decline"
+                                                                notification.invitationId.orEmpty(), "decline"
                                                             )
                                                             repository.loadDashboardMail()
                                                         }
