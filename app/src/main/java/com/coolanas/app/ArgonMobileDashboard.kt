@@ -35,7 +35,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -182,7 +181,7 @@ fun StudyDashboardScreen(
     var entryVisible by remember(userId) { mutableStateOf(false) }
     var taskRevision by remember(userId) { mutableIntStateOf(0) }
 
-    val darkMode = isSystemInDarkTheme()
+    val darkMode = false
     val timerRunning = timer.startedAtMs != null
     val timerPaused = !timerRunning && timer.elapsedMs > 0L
     val taskDayLocked = taskSnapshot.taskDays.firstOrNull { it.date == argonDateKey() }?.locked == true
@@ -434,6 +433,14 @@ fun StudyDashboardScreen(
         val availableHeight = maxHeight
         val availableWidth = maxWidth
         Box(Modifier.fillMaxSize()) {
+            AnimatedVisibility(
+                visible = !focusMode,
+                modifier = Modifier.align(Alignment.TopStart).padding(start = 15.dp, top = 17.dp),
+                enter = fadeIn(tween(240)),
+                exit = fadeOut(tween(160))
+            ) {
+                ArgonappWordmark(fontSize = 22.sp, color = primaryText)
+            }
             AnimatedVisibility(
                 visible = !focusMode,
                 modifier = Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 14.dp),
@@ -781,9 +788,9 @@ fun StudyDashboardScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth().heightIn(max = availableHeight * 0.45f)
                         .animateContentSize(tween(240, easing = FastOutSlowInEasing)),
-                    shape = RoundedCornerShape(26.dp),
-                    color = Color(0xFFF5F5F5).copy(alpha = 0.96f),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.9f))
+                    shape = RoundedCornerShape(8.dp),
+                    color = Color(0xFFF1F1F1),
+                    border = BorderStroke(1.5.dp, Color(0xFF111111))
                 ) {
                     Column(
                         modifier = Modifier.padding(18.dp),
