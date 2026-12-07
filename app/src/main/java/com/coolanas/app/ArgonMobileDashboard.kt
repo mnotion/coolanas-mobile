@@ -634,6 +634,11 @@ fun StudyDashboardScreen(
                     ) { time ->
                         Text(
                             text = time,
+                            modifier = Modifier.combinedClickable(
+                                onClick = {
+                                    runStopwatchAction(if (timerRunning) "pause" else "start")
+                                }
+                            ),
                             color = primaryText,
                             fontSize = 54.sp,
                             fontWeight = FontWeight.SemiBold,
