@@ -44,6 +44,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.util.UUID
@@ -88,6 +89,40 @@ data class StudyAnalyticsTaskDay(
     val locked: Boolean,
     val updatedAt: String?,
     val tasks: List<StudyAnalyticsTask>
+)
+
+@Serializable
+data class CoolanasDashboardTask(
+    val id: String,
+    val text: String,
+    val completed: Boolean = false,
+    val completedAt: String? = null,
+    val dueDate: String? = null
+)
+
+@Serializable
+data class CoolanasDashboardTaskDay(
+    val date: String,
+    val locked: Boolean,
+    val updatedAt: String? = null,
+    val tasks: List<StudyAnalyticsTask> = emptyList()
+)
+
+@Serializable
+data class CoolanasDashboardTasksSnapshot(
+    val tasks: List<CoolanasDashboardTask> = emptyList(),
+    val taskDays: List<CoolanasDashboardTaskDay> = emptyList(),
+    val fromCache: Boolean = false
+)
+
+data class CoolanasDashboardMailNotification(
+    val id: String,
+    val title: String,
+    val message: String,
+    val readAt: String? = null,
+    val type: String? = null,
+    val invitationId: String? = null,
+    val invitationStatus: String? = null
 )
 
 @Serializable
@@ -316,6 +351,247 @@ class StudySyncManager(context: Context) {
             actionChanged = row.actionChanged,
             previousStartedAtMs = previousStartedAtMs
         )
+    }
+
+
+    private fun dashboardTasksCacheKey(userId: String) = key(userId, "dashboard_tasks_snapshot_v1")
+    private fun dashboardTasksPendingKey(userId: String) = key(userId, "dashboard_tasks_pending_v1")
+
+    private fun dashboardTodayKey(): String = LocalDate.now(ZoneId.systemDefault()).toString()
+
+    private fun parseDashboardTask(element: JsonElement): CoolanasDashboardTask? {
+        val obj = element as? JsonObject ?: return null
+        val id = obj["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return null
+        val text = obj["text"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        if (text.isBlank()) return null
+        return CoolanasDashboardTask(
+            id = id,
+            text = text.take(180),
+            completed = obj["completed"]?.jsonPrimitive?.booleanOrNull == true,
+            completedAt = obj["completedAt"]?.jsonPrimitive?.contentOrNull,
+            dueDate = obj["dueDate"]?.jsonPrimitive?.contentOrNull
+        )
+    }
+
+    private fun parseDashboardTaskDay(element: JsonElement): CoolanasDashboardTaskDay? {
+        val obj = element as? JsonObject ?: return null
+        val date = obj["date"]?.jsonPrimitive?.contentOrNull
+            ?.takeIf { Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(it) } ?: return null
+        val tasks = (obj["tasks"] as? JsonArray)?.mapNotNull { item ->
+            val task = item as? JsonObject ?: return@mapNotNull null
+            val id = task["id"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+            val text = task["text"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            if (text.isBlank()) return@mapNotNull null
+            StudyAnalyticsTask(
+                id = id,
+                text = text.take(180),
+                completed = task["completed"]?.jsonPrimitive?.booleanOrNull == true
+            )
+        }.orEmpty()
+        return CoolanasDashboardTaskDay(
+            date = date,
+            locked = obj["locked"]?.jsonPrimitive?.booleanOrNull == true,
+            updatedAt = obj["updatedAt"]?.jsonPrimitive?.contentOrNull,
+            tasks = tasks
+        )
+    }
+
+    private fun withTodayTaskState(snapshot: CoolanasDashboardTasksSnapshot): CoolanasDashboardTasksSnapshot {
+        val today = dashboardTodayKey()
+        val todaySnapshot = snapshot.taskDays.firstOrNull { it.date == today }
+        val lockedStatuses = todaySnapshot?.tasks?.associate { it.id to it.completed }.orEmpty()
+        val tasks = snapshot.tasks.map { task ->
+            val completed = if (todaySnapshot?.locked == true) {
+                lockedStatuses[task.id] == true
+            } else {
+                task.completedAt == today || (task.completedAt == null && task.completed)
+            }
+            task.copy(completed = completed, completedAt = if (completed) today else task.completedAt)
+        }
+        return snapshot.copy(tasks = tasks)
+    }
+
+    private fun cacheDashboardTasks(userId: String, snapshot: CoolanasDashboardTasksSnapshot) {
+        preferences.edit()
+            .putString(dashboardTasksCacheKey(userId), Json.encodeToString(snapshot))
+            .apply()
+    }
+
+    private suspend fun persistDashboardTasksToCloud(
+        snapshot: CoolanasDashboardTasksSnapshot,
+        locked: Boolean
+    ) {
+        val today = dashboardTodayKey()
+        invokeFunction(buildJsonObject {
+            put("action", JsonPrimitive("tasks_save"))
+            put("tasks", buildJsonArray {
+                snapshot.tasks.forEach { task ->
+                    add(buildJsonObject {
+                        put("id", JsonPrimitive(task.id))
+                        put("text", JsonPrimitive(task.text.trim().take(180)))
+                        put("completed", JsonPrimitive(task.completed))
+                        task.dueDate?.let { put("dueDate", JsonPrimitive(it)) }
+                        task.completedAt?.let { put("completedAt", JsonPrimitive(it)) }
+                    })
+                }
+            })
+        })
+        val dayTasks = snapshot.tasks.filter { it.dueDate.isNullOrBlank() || it.dueDate <= today }
+        invokeFunction(buildJsonObject {
+            put("action", JsonPrimitive("tasks_day_save"))
+            put("date", JsonPrimitive(today))
+            put("locked", JsonPrimitive(locked))
+            put("tasks", buildJsonArray {
+                dayTasks.forEach { task ->
+                    add(buildJsonObject {
+                        put("id", JsonPrimitive(task.id))
+                        put("text", JsonPrimitive(task.text.trim().take(180)))
+                        put("completed", JsonPrimitive(task.completed && task.completedAt == today))
+                    })
+                }
+            })
+        })
+    }
+
+    /**
+     * Loads the same dashboard task document used by Argonplat's web dashboard.
+     * A user-scoped SharedPreferences cache keeps the list usable offline.
+     */
+    suspend fun loadDashboardTasks(userId: String): CoolanasDashboardTasksSnapshot =
+        withContext(Dispatchers.IO) {
+            require(userId.isNotBlank())
+            val cached = preferences.getString(dashboardTasksCacheKey(userId), null)?.let {
+                runCatching { Json.decodeFromString<CoolanasDashboardTasksSnapshot>(it) }.getOrNull()
+            }
+            try {
+                if (preferences.getBoolean(dashboardTasksPendingKey(userId), false) && cached != null) {
+                    persistDashboardTasksToCloud(cached, cached.taskDays.firstOrNull {
+                        it.date == dashboardTodayKey()
+                    }?.locked == true)
+                    preferences.edit().remove(dashboardTasksPendingKey(userId)).apply()
+                }
+                val result = invokeFunction(buildJsonObject {
+                    put("action", JsonPrimitive("tasks_get"))
+                })
+                val tasks = (result["tasks"] as? JsonArray)?.mapNotNull(::parseDashboardTask).orEmpty()
+                val taskDays = (result["taskDays"] as? JsonArray)?.mapNotNull(::parseDashboardTaskDay).orEmpty()
+                val snapshot = withTodayTaskState(
+                    CoolanasDashboardTasksSnapshot(tasks = tasks, taskDays = taskDays)
+                )
+                cacheDashboardTasks(userId, snapshot)
+                snapshot
+            } catch (error: Exception) {
+                cached?.let { withTodayTaskState(it).copy(fromCache = true) } ?: throw error
+            }
+        }
+
+    /**
+     * Saves the shared task list and today's completion snapshot using the same
+     * two edge-function actions as the web dashboard. Local state is retained
+     * and marked pending if either request fails.
+     */
+    suspend fun saveDashboardTasks(
+        userId: String,
+        tasks: List<CoolanasDashboardTask>,
+        previous: CoolanasDashboardTasksSnapshot
+    ): CoolanasDashboardTasksSnapshot = withContext(Dispatchers.IO) {
+        val clean = tasks.asSequence()
+            .filter { it.text.isNotBlank() }
+            .map { it.copy(text = it.text.trim().take(180)) }
+            .distinctBy { it.id }
+            .take(100)
+            .toList()
+        val today = dashboardTodayKey()
+        val currentDay = CoolanasDashboardTaskDay(
+            date = today,
+            locked = false,
+            updatedAt = Instant.now().toString(),
+            tasks = clean.filter { it.dueDate.isNullOrBlank() || it.dueDate <= today }.map { task ->
+                StudyAnalyticsTask(
+                    id = task.id,
+                    text = task.text,
+                    completed = task.completed && task.completedAt == today
+                )
+            }
+        )
+        val taskDays = (previous.taskDays.filterNot { it.date == today } + currentDay)
+            .sortedBy { it.date }
+        val updated = CoolanasDashboardTasksSnapshot(tasks = clean, taskDays = taskDays)
+        cacheDashboardTasks(userId, updated)
+        preferences.edit().putBoolean(dashboardTasksPendingKey(userId), true).apply()
+        try {
+            persistDashboardTasksToCloud(updated, locked = false)
+            preferences.edit().remove(dashboardTasksPendingKey(userId)).apply()
+            updated
+        } catch (_: Exception) {
+            updated.copy(fromCache = true)
+        }
+    }
+
+    /** Saves the daily lock without changing the account's task definitions. */
+    suspend fun saveDashboardTaskDayLock(
+        userId: String,
+        tasks: List<CoolanasDashboardTask>,
+        previous: CoolanasDashboardTasksSnapshot,
+        locked: Boolean
+    ): CoolanasDashboardTasksSnapshot = withContext(Dispatchers.IO) {
+        val today = dashboardTodayKey()
+        val dayTasks = tasks.filter { it.dueDate.isNullOrBlank() || it.dueDate <= today }.map { task ->
+            StudyAnalyticsTask(
+                id = task.id,
+                text = task.text,
+                completed = task.completed && task.completedAt == today
+            )
+        }
+        val day = CoolanasDashboardTaskDay(
+            date = today,
+            locked = locked,
+            updatedAt = Instant.now().toString(),
+            tasks = dayTasks
+        )
+        val updated = previous.copy(
+            tasks = tasks,
+            taskDays = (previous.taskDays.filterNot { it.date == today } + day).sortedBy { it.date }
+        )
+        cacheDashboardTasks(userId, updated)
+        preferences.edit().putBoolean(dashboardTasksPendingKey(userId), true).apply()
+        try {
+            persistDashboardTasksToCloud(updated, locked)
+            preferences.edit().remove(dashboardTasksPendingKey(userId)).apply()
+            updated
+        } catch (_: Exception) {
+            updated.copy(fromCache = true)
+        }
+    }
+
+    suspend fun loadDashboardMail(): List<CoolanasDashboardMailNotification> =
+        withContext(Dispatchers.IO) {
+            val result = invokeFunction(buildJsonObject {
+                put("action", JsonPrimitive("mail_list"))
+            })
+            (result["notifications"] as? JsonArray)?.mapNotNull { element ->
+                val obj = element as? JsonObject ?: return@mapNotNull null
+                val id = obj["id"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                val payload = obj["payload"] as? JsonObject
+                CoolanasDashboardMailNotification(
+                    id = id,
+                    title = obj["title"]?.jsonPrimitive?.contentOrNull ?: "Coolanas notification",
+                    message = obj["message"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                    readAt = obj["read_at"]?.jsonPrimitive?.contentOrNull,
+                    type = obj["type"]?.jsonPrimitive?.contentOrNull,
+                    invitationId = obj["invitation_id"]?.jsonPrimitive?.contentOrNull,
+                    invitationStatus = payload?.get("invitation_status")?.jsonPrimitive?.contentOrNull
+                )
+            }.orEmpty()
+        }
+
+    suspend fun respondToDashboardInvitation(invitationId: String, response: String) {
+        require(response == "accept" || response == "decline")
+        invokeFunction(buildJsonObject {
+            put("action", JsonPrimitive("bucket_invitation_respond"))
+            put("invitationId", JsonPrimitive(invitationId))
+            put("response", JsonPrimitive(response))
+        })
     }
 
     /** Reads the account analytics document from the same endpoint used by the website. */
