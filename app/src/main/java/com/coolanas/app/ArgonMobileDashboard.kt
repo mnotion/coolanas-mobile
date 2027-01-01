@@ -28,6 +28,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -47,8 +49,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -68,6 +68,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asImageBitmap
@@ -82,7 +84,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -161,6 +162,53 @@ private fun setArgonWindowMode(activity: Activity, immersive: Boolean, landscape
     }
 }
 
+@Composable
+private fun Modifier.argonPressClickable(
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
+    pressedScale: Float = 0.95f
+): Modifier {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) pressedScale else 1f,
+        animationSpec = tween(if (pressed) 75 else 145),
+        label = "argon-button-press"
+    )
+    val scaled = this.graphicsLayer { scaleX = scale; scaleY = scale }
+    return if (onLongClick == null) {
+        scaled.clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
+    } else {
+        scaled.combinedClickable(
+            interactionSource = interactionSource,
+            indication = null,
+            onClick = onClick,
+            onLongClick = onLongClick
+        )
+    }
+}
+
+@Composable
+private fun ArgonProfileMenuAction(
+    label: String,
+    destructive: Boolean = false,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().argonPressClickable(onClick, pressedScale = 0.985f),
+        shape = RoundedCornerShape(15.dp),
+        color = Color.Transparent
+    ) {
+        Text(
+            label,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            color = if (destructive) Color(0xFFB23A3A) else Color(0xFF242126),
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Medium
+        )
+    }
+}
+
 private fun argonDateKey(): String = LocalDate.now().toString()
 
 private fun updateArgonTimerNotification(
@@ -219,11 +267,6 @@ fun StudyDashboardScreen(
     var timerActionVersion by remember(userId) { mutableIntStateOf(0) }
     var timerActionsPending by remember(userId) { mutableIntStateOf(0) }
     var resetFeedback by remember(userId) { mutableStateOf(false) }
-    val resetButtonScale by animateFloatAsState(
-        targetValue = if (resetFeedback) 0.92f else 1f,
-        animationSpec = tween(if (resetFeedback) 75 else 145),
-        label = "argon-reset-press"
-    )
     var statusMessage by remember(userId) { mutableStateOf<String?>(null) }
     var avatar by remember(userId) { mutableStateOf<Bitmap?>(null) }
     var addSubjectDialog by remember(userId) { mutableStateOf(false) }
@@ -559,6 +602,7 @@ fun StudyDashboardScreen(
         val availableHeight = maxHeight
         val availableWidth = maxWidth
         Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().blur(if (profileMenu) 10.dp else 0.dp)) {
             AnimatedVisibility(
                 visible = !focusMode,
                 modifier = Modifier.align(Alignment.TopEnd).padding(top = 60.dp, end = 14.dp),
@@ -567,7 +611,7 @@ fun StudyDashboardScreen(
             ) {
                 Box {
                     Surface(
-                        modifier = Modifier.size(44.dp).combinedClickable(onClick = { profileMenu = true }),
+                        modifier = Modifier.size(44.dp).argonPressClickable(onClick = { profileMenu = true }, pressedScale = 0.93f),
                         shape = CircleShape,
                         color = Color(0xFFEEEEEE),
                         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.65f))
@@ -588,50 +632,7 @@ fun StudyDashboardScreen(
                             }
                         }
                     }
-                    DropdownMenu(
-                        expanded = profileMenu,
-                        onDismissRequest = { profileMenu = false },
-                        offset = DpOffset(0.dp, 18.dp)
-                    ) {
-                        Text(
-                            "Account",
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Focus") },
-                            trailingIcon = {
-                                Switch(
-                                    checked = focusModeEnabled,
-                                    onCheckedChange = { enabled ->
-                                        focusModeEnabled = enabled
-                                        if (!enabled) focusModeActive = false
-                                        else if (timerRunning) focusModeActive = true
-                                    }
-                                )
-                            },
-                            onClick = {
-                                val enabled = !focusModeEnabled
-                                focusModeEnabled = enabled
-                                if (!enabled) focusModeActive = false
-                                else if (timerRunning) focusModeActive = true
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Guide") },
-                            onClick = {
-                                profileMenu = false
-                                guideVisible = true
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Sign out") },
-                            onClick = {
-                                profileMenu = false
-                                onSignOut()
-                            }
-                        )
-                    }
+
                 }
             }
 
@@ -652,12 +653,8 @@ fun StudyDashboardScreen(
                         exit = fadeOut(tween(160)) + slideOutVertically(targetOffsetY = { -8 })
                     ) {
                         Surface(
-                            modifier = Modifier
-                                .graphicsLayer {
-                                    scaleX = resetButtonScale
-                                    scaleY = resetButtonScale
-                                }
-                                .clickable {
+                            modifier = Modifier.argonPressClickable(
+                                onClick = {
                                     resetFeedback = true
                                     runStopwatchAction("reset")
                                     scope.launch {
@@ -665,6 +662,8 @@ fun StudyDashboardScreen(
                                         resetFeedback = false
                                     }
                                 },
+                                pressedScale = 0.91f
+                            ),
                             shape = CircleShape,
                             color = Color.Transparent,
                             border = BorderStroke(1.5.dp, Color.White.copy(alpha = 0.92f))
@@ -684,14 +683,22 @@ fun StudyDashboardScreen(
                     } else {
                         54.sp
                     }
+                    val timerInteractionSource = remember { MutableInteractionSource() }
+                    val timerIsPressed by timerInteractionSource.collectIsPressedAsState()
+                    val timerTapColor by animateColorAsState(
+                        targetValue = if (timerIsPressed && !focusMode) Color.White else primaryText,
+                        animationSpec = tween(100),
+                        label = "argon-timer-tap-highlight"
+                    )
                     Box(
-                        modifier = Modifier
-                            .combinedClickable(
-                                onClick = { runStopwatchAction("toggle") },
-                                onLongClick = {
-                                    if (timerPaused) runStopwatchAction("reset")
-                                }
-                            ),
+                        modifier = Modifier.combinedClickable(
+                            interactionSource = timerInteractionSource,
+                            indication = null,
+                            onClick = { runStopwatchAction("toggle") },
+                            onLongClick = {
+                                if (timerPaused) runStopwatchAction("reset")
+                            }
+                        ),
                         contentAlignment = Alignment.Center
                     ) {
                         Row(
@@ -719,7 +726,7 @@ fun StudyDashboardScreen(
                                         Text(
                                             modifier = Modifier.graphicsLayer { alpha = timerStartAlpha.value },
                                             text = digit.toString(),
-                                            color = primaryText,
+                                            color = timerTapColor,
                                             fontSize = timerFontSize,
                                             fontWeight = FontWeight.SemiBold,
                                             fontFamily = FontFamily.SansSerif,
@@ -770,7 +777,7 @@ fun StudyDashboardScreen(
                                                     keyboardActions = KeyboardActions(onDone = { saveSubjectDraft(subject.name) })
                                                 )
                                                 Surface(
-                                modifier = Modifier.clip(CircleShape).combinedClickable(onClick = { saveSubjectDraft(subject.name) }),
+                                modifier = Modifier.clip(CircleShape).argonPressClickable(onClick = { saveSubjectDraft(subject.name) }),
                                 shape = CircleShape,
                                 color = Color(0xFF222222)
                             ) {
@@ -782,12 +789,12 @@ fun StudyDashboardScreen(
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
-                                                Text("×", modifier = Modifier.combinedClickable(onClick = { editingSubject = null; subjectDraft = "" }), color = Color(0xFF555555), fontSize = 18.sp)
+                                                Text("×", modifier = Modifier.argonPressClickable(onClick = { editingSubject = null; subjectDraft = "" }), color = Color(0xFF555555), fontSize = 18.sp)
                                             }
                                         }
                                     } else {
                                         Surface(
-                                            modifier = Modifier.combinedClickable(
+                                            modifier = Modifier.argonPressClickable(
                                                 onClick = {
                                                     selectedSubject = subject.name
                                                     repository.selectSubject(userId, subject.name)
@@ -825,7 +832,7 @@ fun StudyDashboardScreen(
                                                     keyboardActions = KeyboardActions(onDone = { saveSubjectDraft(null) })
                                                 )
                                                 Surface(
-                                                    modifier = Modifier.clip(CircleShape).combinedClickable(onClick = { saveSubjectDraft(null) }),
+                                                    modifier = Modifier.clip(CircleShape).argonPressClickable(onClick = { saveSubjectDraft(null) }),
                                                     shape = CircleShape,
                                                     color = Color(0xFF222222)
                                                 ) {
@@ -837,12 +844,12 @@ fun StudyDashboardScreen(
                                                         fontWeight = FontWeight.SemiBold
                                                     )
                                                 }
-                                                Text("×", modifier = Modifier.combinedClickable(onClick = { addSubjectDialog = false; subjectDraft = "" }), color = Color(0xFF555555), fontSize = 18.sp)
+                                                Text("×", modifier = Modifier.argonPressClickable(onClick = { addSubjectDialog = false; subjectDraft = "" }), color = Color(0xFF555555), fontSize = 18.sp)
                                             }
                                         }
                                     } else {
                                         Surface(
-                                            modifier = Modifier.size(44.dp).combinedClickable(
+                                            modifier = Modifier.size(44.dp).argonPressClickable(
                                                 onClick = {
                                                     if (subjectsEditable && subjects.size < 40) {
                                                         subjectDraft = ""
@@ -850,7 +857,8 @@ fun StudyDashboardScreen(
                                                         subjectMenu = null
                                                         addSubjectDialog = true
                                                     }
-                                                }
+                                                },
+                                                pressedScale = 0.91f
                                             ),
                                             shape = CircleShape,
                                             color = Color.White,
@@ -871,9 +879,9 @@ fun StudyDashboardScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(2.dp)
                                     ) {
-                                        TextButton(onClick = { subjectDraft = menuSubject.name; editingSubject = menuSubject.name; subjectMenu = null }) { Text("Rename") }
-                                        TextButton(onClick = { colourMenuSubject = menuSubject.name; subjectMenu = null }) { Text("Colour") }
-                                        TextButton(onClick = { updateSubjects(subjects.filterNot { it.name == menuSubject.name }); subjectMenu = null }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                                        ArgonProfileMenuAction("Rename") { subjectDraft = menuSubject.name; editingSubject = menuSubject.name; subjectMenu = null }
+                                        ArgonProfileMenuAction("Colour") { colourMenuSubject = menuSubject.name; subjectMenu = null }
+                                        ArgonProfileMenuAction("Delete", destructive = true) { updateSubjects(subjects.filterNot { it.name == menuSubject.name }); subjectMenu = null }
                                     }
                                 }
                             }
@@ -892,10 +900,10 @@ fun StudyDashboardScreen(
                                         Text("Colour", color = Color(0xFF555555), fontSize = 12.sp)
                                         ArgonSubjectPalette.forEachIndexed { index, colour ->
                                             Surface(
-                                                modifier = Modifier.size(24.dp).combinedClickable(onClick = {
+                                                modifier = Modifier.size(24.dp).argonPressClickable(onClick = {
                                                     updateSubjects(subjects.map { if (it.name == colourSubject.name) it.copy(color = index) else it })
                                                     colourMenuSubject = null
-                                                }),
+                                                }, pressedScale = 0.88f),
                                                 shape = CircleShape,
                                                 color = colour,
                                                 border = BorderStroke(
@@ -904,10 +912,11 @@ fun StudyDashboardScreen(
                                                 )
                                             ) {}
                                         }
-                                        TextButton(
-                                            onClick = { colourMenuSubject = null },
-                                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 0.dp)
-                                        ) { Text("Done", fontSize = 12.sp) }
+                                        Text(
+                                            "Done",
+                                            modifier = Modifier.argonPressClickable(onClick = { colourMenuSubject = null }).padding(horizontal = 5.dp, vertical = 6.dp),
+                                            fontSize = 12.sp
+                                        )
                                     }
                                 }
                             }
@@ -944,6 +953,77 @@ fun StudyDashboardScreen(
                 }
             }
 
+            }
+            if (profileMenu) {
+                Box(
+                    modifier = Modifier.fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.46f))
+                        .clickable(interactionSource = null, indication = null) { profileMenu = false }
+                        .zIndex(6f)
+                )
+                AnimatedVisibility(
+                    visible = profileMenu,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 116.dp, end = 18.dp).zIndex(7f),
+                    enter = fadeIn(tween(170)) + slideInVertically(initialOffsetY = { -12 }, animationSpec = tween(200)),
+                    exit = fadeOut(tween(120)) + slideOutVertically(targetOffsetY = { -8 }, animationSpec = tween(120))
+                ) {
+                    Surface(
+                        modifier = Modifier.width(260.dp).shadow(20.dp, RoundedCornerShape(27.dp)),
+                        shape = RoundedCornerShape(27.dp),
+                        color = Color(0xFFF7F3FA),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.9f))
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 15.dp, vertical = 17.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Text(
+                                "ACCOUNT",
+                                modifier = Modifier.padding(start = 13.dp, bottom = 5.dp),
+                                color = Color(0xFF77717D),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.5.sp
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp))
+                                    .clickable(interactionSource = null, indication = null) {
+                                        val enabled = !focusModeEnabled
+                                        focusModeEnabled = enabled
+                                        if (!enabled) focusModeActive = false
+                                        else if (timerRunning) focusModeActive = true
+                                    }
+                                    .padding(horizontal = 13.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Focus", color = Color(0xFF242126), fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                                androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                                Switch(
+                                    checked = focusModeEnabled,
+                                    onCheckedChange = { enabled ->
+                                        focusModeEnabled = enabled
+                                        if (!enabled) focusModeActive = false
+                                        else if (timerRunning) focusModeActive = true
+                                    }
+                                )
+                            }
+                            Surface(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                                color = Color(0xFFE4DFE8),
+                                shape = RoundedCornerShape(1.dp)
+                            ) { Box(Modifier.fillMaxWidth().height(1.dp)) }
+                            ArgonProfileMenuAction("Guide") {
+                                profileMenu = false
+                                guideVisible = true
+                            }
+                            ArgonProfileMenuAction("Sign out", destructive = true) {
+                                profileMenu = false
+                                onSignOut()
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
