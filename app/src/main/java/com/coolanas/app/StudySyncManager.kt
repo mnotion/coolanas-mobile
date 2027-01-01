@@ -396,48 +396,57 @@ class StudySyncManager(context: Context) {
         val serverClockOffsetMs = serverNowMs - System.currentTimeMillis()
 
         synchronized(accountStateLock) {
-            val storedRunningSubject = preferences.getString(runningSubjectKey(userId), null)
-            val selected = preferences.getString(selectedSubjectKey(userId), null)
-            val previousCachedStart = preferences.getLong(terminalStartedKey(userId), 0L).takeIf { it > 0L }
-            val isNewRunningSession = startedAtMs != null && previousCachedStart != startedAtMs
-            val subjectToRecord = subjectForStart ?: storedRunningSubject ?: selected ?: "Unassigned"
-            val completedRecords = if (
-                action in setOf("pause", "reset") &&
-                row.actionChanged &&
-                previousStartedAtMs != null &&
-                serverNowMs > previousStartedAtMs
-            ) {
-                splitInterval(previousStartedAtMs, serverNowMs, subjectToRecord)
+            val hasQueuedLocalAction = preferences.contains(notificationPendingActionKey(userId))
+            if (action == "get" && hasQueuedLocalAction) {
+                // A background refresh must not overwrite a timer action already accepted
+                // locally from either the dashboard or the notification shade.
+                preferences.edit()
+                    .putLong(terminalClockOffsetKey(userId), serverClockOffsetMs)
+                    .apply()
             } else {
-                emptyList()
-            }
-            val queue = readAnalyticsQueue(userId).toMutableList()
-            queue.addAll(completedRecords)
+                val storedRunningSubject = preferences.getString(runningSubjectKey(userId), null)
+                val selected = preferences.getString(selectedSubjectKey(userId), null)
+                val previousCachedStart = preferences.getLong(terminalStartedKey(userId), 0L).takeIf { it > 0L }
+                val isNewRunningSession = startedAtMs != null && previousCachedStart != startedAtMs
+                val subjectToRecord = subjectForStart ?: storedRunningSubject ?: selected ?: "Unassigned"
+                val completedRecords = if (
+                    action in setOf("pause", "reset") &&
+                    row.actionChanged &&
+                    previousStartedAtMs != null &&
+                    serverNowMs > previousStartedAtMs
+                ) {
+                    splitInterval(previousStartedAtMs, serverNowMs, subjectToRecord)
+                } else {
+                    emptyList()
+                }
+                val queue = readAnalyticsQueue(userId).toMutableList()
+                queue.addAll(completedRecords)
 
-            val editor = preferences.edit()
-                .putLong(terminalElapsedKey(userId), row.elapsedMs.coerceAtLeast(0L))
-                .putLong(terminalClockOffsetKey(userId), serverClockOffsetMs)
-            if (startedAtMs != null) {
-                editor.putLong(terminalStartedKey(userId), startedAtMs)
-            } else {
-                editor.remove(terminalStartedKey(userId))
-            }
-            if (action == "start" && startedAtMs != null) {
-                val chosen = subjectForStart?.takeIf { it.isNotBlank() } ?: selected
-                if (chosen != null) editor.putString(runningSubjectKey(userId), chosen)
-                else editor.remove(runningSubjectKey(userId))
-            } else if (startedAtMs == null) {
-                editor.remove(runningSubjectKey(userId))
-            } else if (startedAtMs != null && (storedRunningSubject == null || isNewRunningSession)) {
-                // A timer started on another Coolanas client has no subject column
-                // in the terminal, so capture this device's selected subject for analytics.
-                editor.putString(runningSubjectKey(userId), selected ?: "Unassigned")
-            }
-            if (completedRecords.isNotEmpty()) {
-                editor.putString(queueKey(userId), encodeAnalyticsQueue(queue))
-            }
-            if (!editor.commit()) {
-                throw IllegalStateException("Could not persist the stopwatch cache and completed analytics.")
+                val editor = preferences.edit()
+                    .putLong(terminalElapsedKey(userId), row.elapsedMs.coerceAtLeast(0L))
+                    .putLong(terminalClockOffsetKey(userId), serverClockOffsetMs)
+                if (startedAtMs != null) {
+                    editor.putLong(terminalStartedKey(userId), startedAtMs)
+                } else {
+                    editor.remove(terminalStartedKey(userId))
+                }
+                if (action == "start" && startedAtMs != null) {
+                    val chosen = subjectForStart?.takeIf { it.isNotBlank() } ?: selected
+                    if (chosen != null) editor.putString(runningSubjectKey(userId), chosen)
+                    else editor.remove(runningSubjectKey(userId))
+                } else if (startedAtMs == null) {
+                    editor.remove(runningSubjectKey(userId))
+                } else if (startedAtMs != null && (storedRunningSubject == null || isNewRunningSession)) {
+                    // A timer started on another Coolanas client has no subject column
+                    // in the terminal, so capture this device's selected subject for analytics.
+                    editor.putString(runningSubjectKey(userId), selected ?: "Unassigned")
+                }
+                if (completedRecords.isNotEmpty()) {
+                    editor.putString(queueKey(userId), encodeAnalyticsQueue(queue))
+                }
+                if (!editor.commit()) {
+                    throw IllegalStateException("Could not persist the stopwatch cache and completed analytics.")
+                }
             }
         }
 
