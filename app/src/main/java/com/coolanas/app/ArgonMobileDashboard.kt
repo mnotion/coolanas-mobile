@@ -1,7 +1,16 @@
 package com.coolanas.app
 
+import androidx.activity.compose.BackHandler
+
+import android.app.Activity
 import android.content.Context
+import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.view.View
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -9,6 +18,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -51,11 +62,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -63,6 +76,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -72,6 +86,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.jan.supabase.realtime.PostgresAction
@@ -90,6 +105,8 @@ import java.time.LocalDate
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.pow
+import kotlin.math.sqrt
 
 private val ArgonSubjectPalette = listOf(
     Color(0xFFE7E7E7),
@@ -108,6 +125,27 @@ private fun argonFormatTime(milliseconds: Long): String {
     val seconds = total % 60L
     return listOf(hours, minutes, seconds).joinToString(":") { value ->
         value.toString().padStart(2, '0')
+    }
+}
+
+private val ArgonExponentialEaseOut = Easing { fraction ->
+    (1.0 - 2.0.pow(-10.0 * fraction.toDouble())).toFloat()
+}
+
+@Suppress("DEPRECATION")
+private fun setArgonWindowMode(activity: Activity, immersive: Boolean, landscape: Boolean) {
+    activity.requestedOrientation = if (landscape) {
+        ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+    } else {
+        ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    }
+    activity.window.decorView.systemUiVisibility = if (immersive) {
+        View.SYSTEM_UI_FLAG_FULLSCREEN or
+            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+            View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+    } else {
+        View.SYSTEM_UI_FLAG_VISIBLE
     }
 }
 
@@ -143,7 +181,13 @@ fun StudyDashboardScreen(
     onSignOut: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
-    val appContext = LocalContext.current.applicationContext
+    val localContext = LocalContext.current
+    val appContext = localContext.applicationContext
+    val hostActivity = localContext as? Activity
+    val sensorManager = remember(localContext) {
+        localContext.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+    }
+    val timerDigitAlpha = remember { Animatable(1f) }
     val taskSyncMutex = remember(userId) { Mutex() }
 
     var subjects by remember(userId) {
@@ -175,9 +219,7 @@ fun StudyDashboardScreen(
     var editTaskDraft by remember(userId) { mutableStateOf("") }
     var taskMenu by remember(userId) { mutableStateOf<String?>(null) }
     var profileMenu by remember(userId) { mutableStateOf(false) }
-    var mailMenu by remember(userId) { mutableStateOf(false) }
-    var mailLoading by remember(userId) { mutableStateOf(false) }
-    var mailItems by remember(userId) { mutableStateOf(emptyList<CoolanasDashboardMailNotification>()) }
+    var focusModeEnabled by remember(userId) { mutableStateOf(false) }
     var entryVisible by remember(userId) { mutableStateOf(false) }
     var taskRevision by remember(userId) { mutableIntStateOf(0) }
 
@@ -185,9 +227,10 @@ fun StudyDashboardScreen(
     val timerRunning = timer.startedAtMs != null
     val timerPaused = !timerRunning && timer.elapsedMs > 0L
     val taskDayLocked = taskSnapshot.taskDays.firstOrNull { it.date == argonDateKey() }?.locked == true
-    val focusMode = timerRunning || timerPaused
+    val focusMode = focusModeEnabled
     val activeSubject = timer.runningSubject ?: selectedSubject
     val pageBackground = when {
+        focusMode -> Color.Black
         timerRunning -> Color(0xFF201D22)
         timerPaused -> Color(0xFFB29D4A)
         darkMode -> Color(0xFF17191D)
@@ -198,8 +241,21 @@ fun StudyDashboardScreen(
         animationSpec = tween(700, easing = FastOutSlowInEasing),
         label = "argon-dashboard-background"
     )
-    val primaryText = if (timerRunning || timerPaused) Color.White else MaterialTheme.colorScheme.onBackground
+    val primaryText = when {
+        focusMode && timerPaused -> Color(0xFFFFD54A)
+        timerRunning || timerPaused || focusMode -> Color.White
+        else -> MaterialTheme.colorScheme.onBackground
+    }
     val secondaryText = if (timerRunning || timerPaused) Color.White.copy(alpha = 0.68f) else Color(0xFF6C6C6C)
+
+    val immersiveUi = timerRunning || focusMode
+    LaunchedEffect(hostActivity, immersiveUi, focusMode) {
+        hostActivity?.let { setArgonWindowMode(it, immersiveUi, focusMode) }
+    }
+    DisposableEffect(hostActivity) {
+        onDispose { hostActivity?.let { setArgonWindowMode(it, immersive = false, landscape = false) } }
+    }
+    BackHandler(enabled = focusMode) { focusModeEnabled = false }
 
     fun updateSubjects(updated: List<StudySubject>) {
         subjects = updated
@@ -208,6 +264,33 @@ fun StudyDashboardScreen(
             repository.selectSubject(userId, null)
         }
         repository.saveSubjects(userId, updated)
+    }
+
+    fun saveSubjectDraft(oldName: String?) {
+        val name = subjectDraft.trim()
+        if (name.isBlank()) {
+            statusMessage = "Enter a subject name."
+            return
+        }
+        if (subjects.any { it.name.equals(name, ignoreCase = true) && it.name != oldName }) {
+            statusMessage = "A subject with that name already exists."
+            return
+        }
+        val updated = if (oldName == null) {
+            subjects + StudySubject(name, 0)
+        } else {
+            subjects.map { if (it.name == oldName) it.copy(name = name) else it }
+        }
+        if (oldName == null || selectedSubject == oldName) {
+            selectedSubject = name
+            repository.selectSubject(userId, name)
+        }
+        updateSubjects(updated)
+        subjectDraft = ""
+        editingSubject = null
+        addSubjectDialog = false
+        subjectMenu = null
+        statusMessage = null
     }
 
     fun persistTaskChanges(updated: List<CoolanasDashboardTask>) {
@@ -301,6 +384,33 @@ fun StudyDashboardScreen(
                 statusMessage = error.message ?: "The stopwatch could not be synchronised."
             } finally {
                 timerBusy = false
+            }
+        }
+    }
+
+    DisposableEffect(focusMode, timerRunning, timerPaused) {
+        if (!focusMode) {
+            onDispose { }
+        } else {
+            val accelerometer = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+            if (accelerometer == null) {
+                onDispose { }
+            } else {
+                var lastShakeAt = 0L
+                val listener = object : SensorEventListener {
+                    override fun onSensorChanged(event: SensorEvent?) {
+                        val values = event?.values ?: return
+                        val magnitude = sqrt((values[0] * values[0] + values[1] * values[1] + values[2] * values[2]).toDouble()).toFloat()
+                        val nowMs = System.currentTimeMillis()
+                        if ((timerRunning || timerPaused) && magnitude > 17f && nowMs - lastShakeAt > 1_200L) {
+                            lastShakeAt = nowMs
+                            runStopwatchAction("reset")
+                        }
+                    }
+                    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+                }
+                sensorManager.registerListener(listener, accelerometer, SensorManager.SENSOR_DELAY_UI)
+                onDispose { sensorManager.unregisterListener(listener) }
             }
         }
     }
@@ -435,112 +545,13 @@ fun StudyDashboardScreen(
         Box(Modifier.fillMaxSize()) {
             AnimatedVisibility(
                 visible = !focusMode,
-                modifier = Modifier.align(Alignment.TopStart).padding(start = 15.dp, top = 17.dp),
-                enter = fadeIn(tween(240)),
-                exit = fadeOut(tween(160))
-            ) {
-                ArgonappWordmark(fontSize = 22.sp, color = primaryText)
-            }
-            AnimatedVisibility(
-                visible = !focusMode,
-                modifier = Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 14.dp),
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = 28.dp, end = 14.dp),
                 enter = fadeIn(tween(260)) + slideInVertically(initialOffsetY = { -12 }),
                 exit = fadeOut(tween(200)) + slideOutVertically(targetOffsetY = { -10 })
             ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
                 Box {
                     Surface(
-                        modifier = Modifier.size(42.dp).combinedClickable(
-                            onClick = {
-                                mailMenu = true
-                                if (mailItems.isEmpty() && !mailLoading) {
-                                    mailLoading = true
-                                    scope.launch {
-                                        mailItems = runCatching {
-                                            withContext(Dispatchers.IO) { repository.loadDashboardMail() }
-                                        }.getOrDefault(emptyList())
-                                        mailLoading = false
-                                    }
-                                }
-                            }
-                        ),
-                        shape = CircleShape,
-                        color = Color.Transparent
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text("✉", fontSize = 25.sp, color = primaryText)
-                            if (mailItems.any { it.readAt == null }) {
-                                Box(
-                                    Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 5.dp)
-                                        .size(8.dp).background(Color(0xFF2684FF), CircleShape)
-                                )
-                            }
-                        }
-                    }
-                    DropdownMenu(
-                        expanded = mailMenu,
-                        onDismissRequest = { mailMenu = false },
-                        modifier = Modifier.widthIn(min = 260.dp, max = 320.dp)
-                    ) {
-                        Text(
-                            "Mail",
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 16.sp
-                        )
-                        if (mailLoading) {
-                            Text("Loading notifications…", modifier = Modifier.padding(16.dp), color = secondaryText)
-                        } else if (mailItems.isEmpty()) {
-                            Text("No new mails.", modifier = Modifier.padding(16.dp), color = secondaryText)
-                        } else {
-                            mailItems.take(8).forEach { notification ->
-                                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                                    Text(notification.title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                                    Text(notification.message, fontSize = 12.sp, color = secondaryText)
-                                    if (notification.type == "bucket_invitation" &&
-                                        notification.invitationStatus == "pending" &&
-                                        !notification.invitationId.isNullOrBlank()
-                                    ) {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            TextButton(onClick = {
-                                                scope.launch {
-                                                    runCatching {
-                                                        withContext(Dispatchers.IO) {
-                                                            repository.respondToDashboardInvitation(
-                                                                notification.invitationId.orEmpty(), "accept"
-                                                            )
-                                                            repository.loadDashboardMail()
-                                                        }
-                                                    }.onSuccess { refreshed -> mailItems = refreshed }
-                                                }
-                                            }) { Text("Accept") }
-                                            TextButton(onClick = {
-                                                scope.launch {
-                                                    runCatching {
-                                                        withContext(Dispatchers.IO) {
-                                                            repository.respondToDashboardInvitation(
-                                                                notification.invitationId.orEmpty(), "decline"
-                                                            )
-                                                            repository.loadDashboardMail()
-                                                        }
-                                                    }.onSuccess { refreshed -> mailItems = refreshed }
-                                                }
-                                            }) { Text("Decline") }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                Box {
-                    Surface(
-                        modifier = Modifier.size(42.dp).combinedClickable(
-                            onClick = { profileMenu = true }
-                        ),
+                        modifier = Modifier.size(44.dp).combinedClickable(onClick = { profileMenu = true }),
                         shape = CircleShape,
                         color = Color(0xFFEEEEEE),
                         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.65f))
@@ -563,21 +574,21 @@ fun StudyDashboardScreen(
                     }
                     DropdownMenu(
                         expanded = profileMenu,
-                        onDismissRequest = { profileMenu = false }
+                        onDismissRequest = { profileMenu = false },
+                        offset = DpOffset(0.dp, 18.dp)
                     ) {
                         Text(
-                            accountProfile.name,
+                            "Account",
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                             fontWeight = FontWeight.SemiBold
                         )
-                        if (accountProfile.email.isNotBlank()) {
-                            Text(
-                                accountProfile.email,
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                                color = secondaryText,
-                                fontSize = 11.sp
-                            )
-                        }
+                        DropdownMenuItem(
+                            text = { Text("Focus") },
+                            onClick = {
+                                focusModeEnabled = !focusModeEnabled
+                                profileMenu = false
+                            }
+                        )
                         DropdownMenuItem(
                             text = { Text("Sign out") },
                             onClick = {
@@ -588,13 +599,11 @@ fun StudyDashboardScreen(
                     }
                 }
             }
-            }
 
             AnimatedVisibility(
                 visible = entryVisible,
-                modifier = Modifier.align(Alignment.TopCenter).padding(
-                    top = availableHeight * if (focusMode) 0.405f else 0.335f
-                ),
+                modifier = if (focusMode) Modifier.align(Alignment.Center)
+                else Modifier.align(Alignment.TopCenter).padding(top = availableHeight * 0.335f),
                 enter = fadeIn(tween(550, easing = FastOutSlowInEasing)) +
                     slideInVertically(initialOffsetY = { 16 }, animationSpec = tween(650, easing = FastOutSlowInEasing)),
                 exit = fadeOut(tween(180))
@@ -626,122 +635,214 @@ fun StudyDashboardScreen(
                         }
                     }
 
-                    AnimatedContent(
-                        targetState = displayTime,
-                        transitionSpec = {
-                            (fadeIn(tween(120)) + slideInVertically(
-                                animationSpec = tween(180, easing = FastOutSlowInEasing),
-                                initialOffsetY = { it / 4 }
-                            )) togetherWith (fadeOut(tween(90)) + slideOutVertically(
-                                animationSpec = tween(160, easing = FastOutSlowInEasing),
-                                targetOffsetY = { -it / 5 }
-                            ))
-                        },
-                        label = "argon-stopwatch-digit-roll"
-                    ) { time ->
-                        Text(
-                            text = time,
-                            modifier = Modifier.combinedClickable(
+                    val timerFontSize = if (focusMode) {
+                        (availableWidth.value / 5.4f).coerceIn(60f, 148f).sp
+                    } else {
+                        54.sp
+                    }
+                    Box(
+                        modifier = Modifier
+                            .graphicsLayer { alpha = timerDigitAlpha.value }
+                            .combinedClickable(
                                 onClick = {
-                                    runStopwatchAction(if (timerRunning) "pause" else "start")
+                                    val action = if (timerRunning) "pause" else "start"
+                                    if (action == "start" && timerReady && !timerBusy) {
+                                        scope.launch {
+                                            timerDigitAlpha.snapTo(0f)
+                                            timerDigitAlpha.animateTo(
+                                                1f,
+                                                animationSpec = tween(680, easing = ArgonExponentialEaseOut)
+                                            )
+                                        }
+                                    }
+                                    runStopwatchAction(action)
+                                },
+                                onLongClick = {
+                                    if (timerPaused) runStopwatchAction("reset")
                                 }
                             ),
-                            color = primaryText,
-                            fontSize = 54.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            fontFamily = FontFamily.SansSerif,
-                            letterSpacing = 1.2.sp,
-                            textAlign = TextAlign.Center,
-                            style = TextStyle(fontFeatureSettings = "tnum")
-                        )
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            displayTime.forEachIndexed { index, character ->
+                                key(index) {
+                                    AnimatedContent(
+                                        targetState = character,
+                                        transitionSpec = {
+                                            (fadeIn(tween(420, easing = ArgonExponentialEaseOut)) +
+                                                slideInVertically(
+                                                    animationSpec = tween(420, easing = ArgonExponentialEaseOut),
+                                                    initialOffsetY = { it / 2 }
+                                                )) togetherWith (fadeOut(
+                                                    tween(360, easing = ArgonExponentialEaseOut)
+                                                ) + slideOutVertically(
+                                                    animationSpec = tween(360, easing = ArgonExponentialEaseOut),
+                                                    targetOffsetY = { -it }
+                                                ))
+                                        },
+                                        label = "argon-stopwatch-digit-$index"
+                                    ) { digit ->
+                                        Text(
+                                            text = digit.toString(),
+                                            color = primaryText,
+                                            fontSize = timerFontSize,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontFamily = FontFamily.SansSerif,
+                                            letterSpacing = 0.2.sp,
+                                            textAlign = TextAlign.Center,
+                                            style = TextStyle(fontFeatureSettings = "tnum")
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     AnimatedVisibility(
                         visible = !focusMode,
                         enter = fadeIn(tween(220)) + slideInVertically(initialOffsetY = { 10 }),
-                        exit = fadeOut(tween(180)) + slideOutVertically(targetOffsetY = { -8 })
+                        exit = fadeOut(tween(180))
                     ) {
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally),
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.widthIn(max = availableWidth - 24.dp).padding(horizontal = 10.dp)
-                    ) {
-                        items(subjects, key = { it.name }) { subject ->
-                            Box {
-                                val selected = activeSubject == subject.name
-                                Surface(
-                                    modifier = Modifier.combinedClickable(
-                                        onClick = {
-                                            selectedSubject = subject.name
-                                            repository.selectSubject(userId, subject.name)
-                                            statusMessage = null
-                                        },
-                                        onLongClick = { subjectMenu = subject.name }
-                                    ),
-                                    shape = CircleShape,
-                                    color = ArgonSubjectPalette[subject.color.coerceIn(0, 6)],
-                                    border = if (selected) BorderStroke(2.dp, Color(0xFF222222))
-                                    else BorderStroke(1.dp, Color.Transparent)
-                                ) {
-                                    Text(
-                                        subject.name,
-                                        modifier = Modifier.padding(horizontal = 15.dp, vertical = 9.dp),
-                                        color = Color(0xFF454545),
-                                        fontSize = 14.sp,
-                                        maxLines = 1
-                                    )
-                                }
-                                DropdownMenu(
-                                    expanded = subjectMenu == subject.name,
-                                    onDismissRequest = { subjectMenu = null }
-                                ) {
-                                    DropdownMenuItem(
-                                        text = { Text("Rename") },
-                                        onClick = {
-                                            subjectDraft = subject.name
-                                            editingSubject = subject.name
-                                            subjectMenu = null
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally),
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.widthIn(max = availableWidth - 24.dp).padding(horizontal = 10.dp)
+                            ) {
+                                items(subjects, key = { it.name }) { subject ->
+                                    val selected = activeSubject == subject.name
+                                    if (editingSubject == subject.name) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = ArgonSubjectPalette[subject.color.coerceIn(0, 6)],
+                                            border = BorderStroke(1.5.dp, Color(0xFF222222))
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                            ) {
+                                                BasicTextField(
+                                                    value = subjectDraft,
+                                                    onValueChange = { subjectDraft = it.take(32) },
+                                                    modifier = Modifier.width(100.dp),
+                                                    singleLine = true,
+                                                    textStyle = TextStyle(color = Color(0xFF333333), fontSize = 14.sp),
+                                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                                    keyboardActions = KeyboardActions(onDone = { saveSubjectDraft(subject.name) })
+                                                )
+                                                Text("✓", modifier = Modifier.combinedClickable(onClick = { saveSubjectDraft(subject.name) }), color = Color(0xFF222222), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                                                Text("×", modifier = Modifier.combinedClickable(onClick = { editingSubject = null; subjectDraft = "" }), color = Color(0xFF555555), fontSize = 18.sp)
+                                            }
                                         }
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("Colour") },
-                                        onClick = {
-                                            colourMenuSubject = subject.name
-                                            subjectMenu = null
-                                        }
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
-                                        onClick = {
-                                            updateSubjects(subjects.filterNot { it.name == subject.name })
-                                            subjectMenu = null
-                                        }
-                                    )
-                                }
-                            }
-                        }
-                        item {
-                            Surface(
-                                modifier = Modifier.size(44.dp).combinedClickable(
-                                    onClick = {
-                                        if (subjectsEditable && subjects.size < 40) {
-                                            subjectDraft = ""
-                                            addSubjectDialog = true
+                                    } else {
+                                        Surface(
+                                            modifier = Modifier.combinedClickable(
+                                                onClick = {
+                                                    selectedSubject = subject.name
+                                                    repository.selectSubject(userId, subject.name)
+                                                    statusMessage = null
+                                                    subjectMenu = null
+                                                },
+                                                onLongClick = {
+                                                    subjectMenu = if (subjectMenu == subject.name) null else subject.name
+                                                    colourMenuSubject = null
+                                                }
+                                            ),
+                                            shape = CircleShape,
+                                            color = ArgonSubjectPalette[subject.color.coerceIn(0, 6)],
+                                            border = if (selected) BorderStroke(2.dp, Color(0xFF222222)) else BorderStroke(1.dp, Color.Transparent)
+                                        ) {
+                                            Text(subject.name, modifier = Modifier.padding(horizontal = 15.dp, vertical = 9.dp), color = Color(0xFF454545), fontSize = 14.sp, maxLines = 1)
                                         }
                                     }
-                                ),
-                                shape = CircleShape,
-                                color = Color.White,
-                                border = BorderStroke(1.dp, Color(0xFFBBBBBB))
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text("+", fontSize = 27.sp, color = Color(0xFF555555))
+                                }
+                                item {
+                                    if (addSubjectDialog) {
+                                        Surface(shape = CircleShape, color = Color.White, border = BorderStroke(1.5.dp, Color(0xFF222222))) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                            ) {
+                                                BasicTextField(
+                                                    value = subjectDraft,
+                                                    onValueChange = { subjectDraft = it.take(32) },
+                                                    modifier = Modifier.width(100.dp),
+                                                    singleLine = true,
+                                                    textStyle = TextStyle(color = Color(0xFF333333), fontSize = 14.sp),
+                                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                                    keyboardActions = KeyboardActions(onDone = { saveSubjectDraft(null) })
+                                                )
+                                                Text("✓", modifier = Modifier.combinedClickable(onClick = { saveSubjectDraft(null) }), color = Color(0xFF222222), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                                                Text("×", modifier = Modifier.combinedClickable(onClick = { addSubjectDialog = false; subjectDraft = "" }), color = Color(0xFF555555), fontSize = 18.sp)
+                                            }
+                                        }
+                                    } else {
+                                        Surface(
+                                            modifier = Modifier.size(44.dp).combinedClickable(
+                                                onClick = {
+                                                    if (subjectsEditable && subjects.size < 40) {
+                                                        subjectDraft = ""
+                                                        editingSubject = null
+                                                        subjectMenu = null
+                                                        addSubjectDialog = true
+                                                    }
+                                                }
+                                            ),
+                                            shape = CircleShape,
+                                            color = Color.White,
+                                            border = BorderStroke(1.dp, Color(0xFFBBBBBB))
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Text("+", fontSize = 27.sp, color = Color(0xFF555555))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            val menuSubject = subjects.firstOrNull { it.name == subjectMenu }
+                            if (menuSubject != null) {
+                                Surface(shape = CircleShape, color = Color.White.copy(alpha = 0.92f), border = BorderStroke(1.dp, Color(0xFFD5D5D5))) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        TextButton(onClick = { subjectDraft = menuSubject.name; editingSubject = menuSubject.name; subjectMenu = null }) { Text("Rename") }
+                                        TextButton(onClick = { colourMenuSubject = menuSubject.name; subjectMenu = null }) { Text("Colour") }
+                                        TextButton(onClick = { updateSubjects(subjects.filterNot { it.name == menuSubject.name }); subjectMenu = null }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                                    }
+                                }
+                            }
+                            val colourSubject = subjects.firstOrNull { it.name == colourMenuSubject }
+                            if (colourSubject != null) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    ArgonSubjectPalette.forEachIndexed { index, colour ->
+                                        Surface(
+                                            modifier = Modifier.size(30.dp).combinedClickable(onClick = {
+                                                updateSubjects(subjects.map { if (it.name == colourSubject.name) it.copy(color = index) else it })
+                                                colourMenuSubject = null
+                                            }),
+                                            shape = CircleShape,
+                                            color = colour,
+                                            border = BorderStroke(
+                                                if (colourSubject.color == index) 2.dp else 1.dp,
+                                                if (colourSubject.color == index) Color(0xFF222222) else Color(0xFFBBBBBB)
+                                            )
+                                        ) {}
+                                    }
+                                    TextButton(onClick = { colourMenuSubject = null }) { Text("Done") }
                                 }
                             }
                         }
-                    }
-                    }
-                    AnimatedVisibility(
+                    }                    AnimatedVisibility(
                         visible = focusMode && !activeSubject.isNullOrBlank(),
                         enter = fadeIn(tween(220)),
                         exit = fadeOut(tween(160))
@@ -810,7 +911,7 @@ fun StudyDashboardScreen(
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 DashboardSquareButton(
                                     label = "Collapse task list",
-                                    symbol = "▦",
+                                    symbol = "≡",
                                     onClick = { taskPanelExpanded = false }
                                 )
                                 DashboardSquareButton(
@@ -941,7 +1042,7 @@ fun StudyDashboardScreen(
 
             AnimatedVisibility(
                 visible = !taskPanelExpanded && !focusMode,
-                modifier = Modifier.align(Alignment.BottomStart).padding(start = 34.dp, bottom = 30.dp),
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 52.dp),
                 enter = fadeIn(tween(260)) + slideInVertically(initialOffsetY = { 12 }),
                 exit = fadeOut(tween(220)) + slideOutVertically(targetOffsetY = { 12 })
             ) {
@@ -955,93 +1056,11 @@ fun StudyDashboardScreen(
                     shadowElevation = 5.dp
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Text("▦", fontSize = 29.sp, color = Color(0xFF222222))
+                        TaskListMenuGlyph()
                     }
                 }
             }
         }
-    }
-
-    if (addSubjectDialog || editingSubject != null) {
-        val renaming = editingSubject != null
-        AlertDialog(
-            onDismissRequest = {
-                addSubjectDialog = false
-                editingSubject = null
-                subjectDraft = ""
-            },
-            title = { Text(if (renaming) "Rename subject" else "Add subject") },
-            text = {
-                OutlinedTextField(
-                    value = subjectDraft,
-                    onValueChange = { subjectDraft = it.take(32) },
-                    singleLine = true,
-                    label = { Text("Subject name") }
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val name = subjectDraft.trim()
-                    val oldName = editingSubject
-                    if (name.isNotBlank() && !subjects.any {
-                        it.name.equals(name, ignoreCase = true) && it.name != oldName
-                    }) {
-                        val updated = if (oldName == null) {
-                            subjects + StudySubject(name, 0)
-                        } else {
-                            subjects.map { if (it.name == oldName) it.copy(name = name) else it }
-                        }
-                        if (selectedSubject == oldName) {
-                            selectedSubject = name
-                            repository.selectSubject(userId, name)
-                        }
-                        updateSubjects(updated)
-                    } else if (name.isNotBlank()) {
-                        statusMessage = "A subject with that name already exists."
-                    }
-                    addSubjectDialog = false
-                    editingSubject = null
-                    subjectDraft = ""
-                }) { Text("Save") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    addSubjectDialog = false
-                    editingSubject = null
-                    subjectDraft = ""
-                }) { Text("Cancel") }
-            }
-        )
-    }
-
-    val colourSubject = colourMenuSubject
-    if (colourSubject != null) {
-        AlertDialog(
-            onDismissRequest = { colourMenuSubject = null },
-            title = { Text("Choose colour") },
-            text = {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ArgonSubjectPalette.forEachIndexed { index, colour ->
-                        Surface(
-                            modifier = Modifier.size(29.dp).combinedClickable(
-                                onClick = {
-                                    updateSubjects(subjects.map {
-                                        if (it.name == colourSubject) it.copy(color = index) else it
-                                    })
-                                    colourMenuSubject = null
-                                }
-                            ),
-                            shape = CircleShape,
-                            color = colour,
-                            border = BorderStroke(1.dp, Color(0xFFBBBBBB))
-                        ) {}
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { colourMenuSubject = null }) { Text("Done") }
-            }
-        )
     }
 
     val taskBeingEdited = editTask
@@ -1090,6 +1109,18 @@ private fun DashboardSquareButton(
     ) {
         Box(contentAlignment = Alignment.Center) {
             Text(symbol, fontSize = 22.sp, color = Color(0xFF505050))
+        }
+    }
+}
+
+@Composable
+private fun TaskListMenuGlyph() {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        repeat(3) { index ->
+            Box(
+                Modifier.width(if (index == 1) 18.dp else 24.dp).height(2.dp)
+                    .clip(CircleShape).background(Color(0xFF252525))
+            )
         }
     }
 }
