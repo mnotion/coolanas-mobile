@@ -369,6 +369,14 @@ fun StudyDashboardScreen(
                     return@launch
                 }
 
+                if (effectiveAction == "start") {
+                    timerStartAlpha.snapTo(0f)
+                    timerStartAlpha.animateTo(
+                        1f,
+                        animationSpec = tween(720, easing = ArgonExponentialEaseOut)
+                    )
+                }
+
                 val result = withContext(Dispatchers.IO) {
                     repository.accountStopwatchAction(userId, effectiveAction, selectedSubject)
                 }
@@ -660,18 +668,7 @@ fun StudyDashboardScreen(
                     Box(
                         modifier = Modifier
                             .combinedClickable(
-                                onClick = {
-                                    if (!timerRunning) {
-                                        scope.launch {
-                                            timerStartAlpha.snapTo(0f)
-                                            timerStartAlpha.animateTo(
-                                                1f,
-                                                animationSpec = tween(720, easing = ArgonExponentialEaseOut)
-                                            )
-                                        }
-                                    }
-                                    runStopwatchAction("toggle")
-                                },
+                                onClick = { runStopwatchAction("toggle") },
                                 onLongClick = {
                                     if (timerPaused) runStopwatchAction("reset")
                                 }
@@ -839,22 +836,36 @@ fun StudyDashboardScreen(
                             }
                             val colourSubject = subjects.firstOrNull { it.name == colourMenuSubject }
                             if (colourSubject != null) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    ArgonSubjectPalette.forEachIndexed { index, colour ->
-                                        Surface(
-                                            modifier = Modifier.size(30.dp).combinedClickable(onClick = {
-                                                updateSubjects(subjects.map { if (it.name == colourSubject.name) it.copy(color = index) else it })
-                                                colourMenuSubject = null
-                                            }),
-                                            shape = CircleShape,
-                                            color = colour,
-                                            border = BorderStroke(
-                                                if (colourSubject.color == index) 2.dp else 1.dp,
-                                                if (colourSubject.color == index) Color(0xFF222222) else Color(0xFFBBBBBB)
-                                            )
-                                        ) {}
+                                Surface(
+                                    shape = RoundedCornerShape(22.dp),
+                                    color = Color.White.copy(alpha = 0.96f),
+                                    border = BorderStroke(1.dp, Color(0xFFD5D5D5))
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text("Colour", color = Color(0xFF555555), fontSize = 12.sp)
+                                        ArgonSubjectPalette.forEachIndexed { index, colour ->
+                                            Surface(
+                                                modifier = Modifier.size(24.dp).combinedClickable(onClick = {
+                                                    updateSubjects(subjects.map { if (it.name == colourSubject.name) it.copy(color = index) else it })
+                                                    colourMenuSubject = null
+                                                }),
+                                                shape = CircleShape,
+                                                color = colour,
+                                                border = BorderStroke(
+                                                    if (colourSubject.color == index) 2.dp else 1.dp,
+                                                    if (colourSubject.color == index) Color(0xFF222222) else Color(0xFFBBBBBB)
+                                                )
+                                            ) {}
+                                        }
+                                        TextButton(
+                                            onClick = { colourMenuSubject = null },
+                                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                                        ) { Text("Done", fontSize = 12.sp) }
                                     }
-                                    TextButton(onClick = { colourMenuSubject = null }) { Text("Done") }
                                 }
                             }
                         }
