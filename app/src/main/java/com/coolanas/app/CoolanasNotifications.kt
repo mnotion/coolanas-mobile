@@ -1,19 +1,19 @@
 package com.coolanas.app
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.SystemClock
 import android.widget.RemoteViews
-import android.Manifest
-import android.content.pm.PackageManager
 
 object ArgonappNotifications {
-    const val TIMER_CHANNEL = "coolanas_timer_shade_v3"
+    const val TIMER_CHANNEL = "coolanas_timer_shade_v4"
     const val TIMER_NOTIFICATION_ID = 4101
 
     fun createChannels(context: Context) {
@@ -37,6 +37,7 @@ object ArgonappNotifications {
 
     private fun actionPendingIntent(context: Context, action: String, requestCode: Int): PendingIntent {
         val intent = Intent(context, TimerNotificationActionReceiver::class.java).apply {
+            this.action = "com.coolanas.app.notification.$action"
             putExtra(TimerNotificationActionReceiver.EXTRA_ACTION, action)
         }
         return PendingIntent.getBroadcast(
@@ -47,15 +48,15 @@ object ArgonappNotifications {
         )
     }
 
-    fun timerRemoteViews(context: Context, elapsedMs: Long, subject: String, isRunning: Boolean): RemoteViews {
-        return RemoteViews(context.packageName, R.layout.notification_timer).apply {
-            setInt(
-                R.id.timer_notification_root,
-                "setBackgroundResource",
-                if (isRunning) R.drawable.timer_notification_background_white
-                else R.drawable.timer_notification_background
-            )
-            val textColour = if (isRunning) 0xFF171717.toInt() else 0xFFFFFFFF.toInt()
+    private fun timerRemoteViews(
+        context: Context,
+        layoutId: Int,
+        elapsedMs: Long,
+        subject: String,
+        isRunning: Boolean
+    ): RemoteViews {
+        val textColour = if (isRunning) 0xFF171717.toInt() else 0xFFFFFFFF.toInt()
+        return RemoteViews(context.packageName, layoutId).apply {
             setTextColor(R.id.timer_notification_clock, textColour)
             setTextColor(R.id.timer_notification_dot, textColour)
             setTextColor(R.id.timer_notification_subject, textColour)
@@ -69,13 +70,62 @@ object ArgonappNotifications {
                 R.id.timer_notification_subject,
                 if (subject.isBlank()) "studying" else subject
             )
-            setViewVisibility(R.id.timer_notification_stop, if (isRunning) android.view.View.VISIBLE else android.view.View.GONE)
-            setViewVisibility(R.id.timer_notification_resume, if (isRunning) android.view.View.GONE else android.view.View.VISIBLE)
-            setViewVisibility(R.id.timer_notification_reset, if (isRunning) android.view.View.GONE else android.view.View.VISIBLE)
-            setOnClickPendingIntent(R.id.timer_notification_stop, actionPendingIntent(context, TimerNotificationActionReceiver.ACTION_STOP, 4102))
-            setOnClickPendingIntent(R.id.timer_notification_resume, actionPendingIntent(context, TimerNotificationActionReceiver.ACTION_RESUME, 4103))
-            setOnClickPendingIntent(R.id.timer_notification_reset, actionPendingIntent(context, TimerNotificationActionReceiver.ACTION_RESET, 4104))
         }
+    }
+
+    fun buildTimerNotification(
+        context: Context,
+        elapsedMs: Long,
+        subject: String,
+        isRunning: Boolean,
+        contentIntent: PendingIntent
+    ): Notification {
+        val backgroundColour = if (isRunning) 0xFFFFFFFF.toInt() else 0xFFB29D4A.toInt()
+        val builder = Notification.Builder(context, TIMER_CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_timer)
+            .setContentTitle(if (subject.isBlank()) "Studying" else "· $subject")
+            .setContentText("")
+            .setCustomContentView(
+                timerRemoteViews(context, R.layout.notification_timer, elapsedMs, subject, isRunning)
+            )
+            .setCustomBigContentView(
+                timerRemoteViews(context, R.layout.notification_timer_expanded, elapsedMs, subject, isRunning)
+            )
+            .setStyle(Notification.DecoratedCustomViewStyle())
+            .setShowWhen(false)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setPriority(Notification.PRIORITY_DEFAULT)
+            .setContentIntent(contentIntent)
+            .setCategory(Notification.CATEGORY_STOPWATCH)
+            .setColor(backgroundColour)
+            .setColorized(true)
+
+        if (isRunning) {
+            builder.addAction(
+                Notification.Action.Builder(
+                    0,
+                    "Stop",
+                    actionPendingIntent(context, TimerNotificationActionReceiver.ACTION_STOP, 4102)
+                ).build()
+            )
+        } else {
+            builder.addAction(
+                Notification.Action.Builder(
+                    0,
+                    "Resume",
+                    actionPendingIntent(context, TimerNotificationActionReceiver.ACTION_RESUME, 4103)
+                ).build()
+            )
+            builder.addAction(
+                Notification.Action.Builder(
+                    0,
+                    "Reset",
+                    actionPendingIntent(context, TimerNotificationActionReceiver.ACTION_RESET, 4104)
+                ).build()
+            )
+        }
+        return builder.build()
     }
 
     fun notificationsAllowed(context: Context): Boolean {
@@ -97,23 +147,7 @@ object ArgonappNotifications {
             openApp,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val remoteViews = timerRemoteViews(context, elapsedMs, subject, isRunning)
-        val notification = Notification.Builder(context, TIMER_CHANNEL)
-            .setSmallIcon(R.drawable.ic_stat_timer)
-            .setContentTitle(if (subject.isBlank()) "Studying" else "· $subject")
-            .setContentText("")
-            .setCustomContentView(remoteViews)
-            .setCustomBigContentView(remoteViews)
-            .setStyle(Notification.DecoratedCustomViewStyle())
-            .setShowWhen(false)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setPriority(Notification.PRIORITY_DEFAULT)
-            .setContentIntent(pending)
-            .setCategory(Notification.CATEGORY_STOPWATCH)
-            .setColor(0xFFB29D4A.toInt())
-            .setColorized(true)
-            .build()
+        val notification = buildTimerNotification(context, elapsedMs, subject, isRunning, pending)
         context.getSystemService(NotificationManager::class.java)
             .notify(TIMER_NOTIFICATION_ID, notification)
     }

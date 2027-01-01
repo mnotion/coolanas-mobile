@@ -113,6 +113,10 @@ class MainActivity : ComponentActivity() {
                                     )
                                     authenticatedUserId = userId
                                     activeUserId = userId
+                                    if (userId != null) {
+                                        getSharedPreferences("argonapp_timer_runtime", MODE_PRIVATE)
+                                            .edit().putString("active_user_id", userId).apply()
+                                    }
                                     authError = null
                                     if (userId != null) {
                                         StudySyncWorker.enqueue(applicationContext, userId)
@@ -122,6 +126,8 @@ class MainActivity : ComponentActivity() {
                                 is SessionStatus.NotAuthenticated -> {
                                     authenticatedUserId = null
                                     activeUserId = null
+                                    getSharedPreferences("argonapp_timer_runtime", MODE_PRIVATE)
+                                        .edit().remove("active_user_id").apply()
                                     StudyTimerNotificationService.hide(applicationContext)
                                     accountProfile = ArgonappAccountProfile()
                                 }

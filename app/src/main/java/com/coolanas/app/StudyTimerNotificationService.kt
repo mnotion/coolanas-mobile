@@ -77,22 +77,8 @@ class StudyTimerNotificationService : Service() {
             openApp,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val remoteViews = ArgonappNotifications.timerRemoteViews(this, elapsedMs, subject, isRunning)
-        val builder = Notification.Builder(this, ArgonappNotifications.TIMER_CHANNEL)
-            .setSmallIcon(R.drawable.ic_stat_timer)
-            .setContentTitle(if (subject.isBlank()) "Studying" else "· $subject")
-            .setContentText("")
-            .setCustomContentView(remoteViews)
-            .setCustomBigContentView(remoteViews)
-            .setStyle(Notification.DecoratedCustomViewStyle())
-            .setShowWhen(false)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setPriority(Notification.PRIORITY_DEFAULT)
-            .setContentIntent(pending)
-            .setCategory(Notification.CATEGORY_STOPWATCH)
-            .setColor(0xFFB29D4A.toInt())
-            .setColorized(true)
-        return builder.build()
+        return ArgonappNotifications.buildTimerNotification(
+            this, elapsedMs, subject, isRunning, pending
+        )
     }
 }

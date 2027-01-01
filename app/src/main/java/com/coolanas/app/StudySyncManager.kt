@@ -199,6 +199,85 @@ class StudySyncManager(context: Context) {
     fun cachedServerClockOffsetMs(userId: String): Long =
         preferences.getLong(terminalClockOffsetKey(userId), 0L)
 
+    private fun notificationActionVersionKey(userId: String) = key(userId, "notification_action_version")
+    private fun notificationPendingElapsedKey(userId: String) = key(userId, "notification_pending_elapsed")
+    private fun notificationPendingStartedKey(userId: String) = key(userId, "notification_pending_started")
+    private fun notificationPendingSubjectKey(userId: String) = key(userId, "notification_pending_subject")
+    private fun notificationPendingActionKey(userId: String) = key(userId, "notification_pending_action")
+
+    fun pendingLocalNotificationTimerAction(userId: String): String? =
+        preferences.getString(notificationPendingActionKey(userId), null)
+
+    fun applyLocalNotificationTimerAction(userId: String, action: String): Int = synchronized(accountStateLock) {
+        require(action in setOf("start", "pause", "reset")) { "Unsupported stopwatch action." }
+        val current = timerState(userId)
+        val nowMs = System.currentTimeMillis() + cachedServerClockOffsetMs(userId)
+        val next = when (action) {
+            "start" -> current.copy(
+                startedAtMs = nowMs,
+                runningSubject = current.runningSubject ?: current.selectedSubject
+            )
+            "pause" -> current.copy(
+                elapsedMs = current.elapsedAt(nowMs),
+                startedAtMs = null,
+                runningSubject = null
+            )
+            "reset" -> current.copy(
+                elapsedMs = 0L,
+                startedAtMs = null,
+                runningSubject = null
+            )
+            else -> current
+        }
+        val version = preferences.getInt(notificationActionVersionKey(userId), 0) + 1
+        val editor = preferences.edit()
+            .putLong(terminalElapsedKey(userId), next.elapsedMs.coerceAtLeast(0L))
+            .putInt(notificationActionVersionKey(userId), version)
+            .putString(notificationPendingActionKey(userId), action)
+            .putLong(notificationPendingElapsedKey(userId), next.elapsedMs.coerceAtLeast(0L))
+        if (next.startedAtMs != null) {
+            editor.putLong(terminalStartedKey(userId), next.startedAtMs)
+                .putLong(notificationPendingStartedKey(userId), next.startedAtMs)
+        } else {
+            editor.remove(terminalStartedKey(userId))
+                .remove(notificationPendingStartedKey(userId))
+        }
+        if (next.runningSubject != null) {
+            editor.putString(runningSubjectKey(userId), next.runningSubject)
+                .putString(notificationPendingSubjectKey(userId), next.runningSubject)
+        } else {
+            editor.remove(runningSubjectKey(userId))
+                .remove(notificationPendingSubjectKey(userId))
+        }
+        check(editor.commit()) { "Could not save the immediate stopwatch state." }
+        version
+    }
+
+    fun reconcileLocalNotificationTimerAction(userId: String, completedVersion: Int): Boolean =
+        synchronized(accountStateLock) {
+            val currentVersion = preferences.getInt(notificationActionVersionKey(userId), 0)
+            val editor = preferences.edit()
+            if (currentVersion == completedVersion) {
+                editor.remove(notificationPendingElapsedKey(userId))
+                    .remove(notificationPendingStartedKey(userId))
+                    .remove(notificationPendingSubjectKey(userId))
+                    .remove(notificationPendingActionKey(userId))
+                editor.apply()
+                false
+            } else {
+                val elapsed = preferences.getLong(notificationPendingElapsedKey(userId), 0L)
+                val started = preferences.getLong(notificationPendingStartedKey(userId), 0L).takeIf { it > 0L }
+                val runningSubject = preferences.getString(notificationPendingSubjectKey(userId), null)
+                editor.putLong(terminalElapsedKey(userId), elapsed)
+                if (started != null) editor.putLong(terminalStartedKey(userId), started)
+                else editor.remove(terminalStartedKey(userId))
+                if (runningSubject != null) editor.putString(runningSubjectKey(userId), runningSubject)
+                else editor.remove(runningSubjectKey(userId))
+                check(editor.commit()) { "Could not restore the latest local stopwatch action." }
+                true
+            }
+        }
+
     fun timerState(userId: String): StudyTimerState = StudyTimerState(
         elapsedMs = preferences.getLong(terminalElapsedKey(userId), 0L).coerceAtLeast(0L),
         startedAtMs = preferences.getLong(terminalStartedKey(userId), 0L).takeIf { it > 0L },
