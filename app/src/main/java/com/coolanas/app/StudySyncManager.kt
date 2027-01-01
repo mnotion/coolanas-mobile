@@ -239,9 +239,13 @@ class StudySyncManager(context: Context) {
             "toggle" -> if (current.startedAtMs != null) "pause" else "start"
             else -> requestedAction
         }
-        val subject = selectedSubjectOverride?.takeIf { it.isNotBlank() }
-            ?: current.runningSubject
-            ?: current.selectedSubject
+        val subject = if (effectiveAction == "start") {
+            selectedSubjectOverride?.takeIf { it.isNotBlank() } ?: current.selectedSubject
+        } else {
+            current.runningSubject
+                ?: selectedSubjectOverride?.takeIf { it.isNotBlank() }
+                ?: current.selectedSubject
+        }
         if (effectiveAction == "start" && subject.isNullOrBlank()) return@synchronized null
 
         val actionTimeMs = System.currentTimeMillis() + cachedServerClockOffsetMs(userId)
@@ -396,7 +400,7 @@ class StudySyncManager(context: Context) {
             val selected = preferences.getString(selectedSubjectKey(userId), null)
             val previousCachedStart = preferences.getLong(terminalStartedKey(userId), 0L).takeIf { it > 0L }
             val isNewRunningSession = startedAtMs != null && previousCachedStart != startedAtMs
-            val subjectToRecord = storedRunningSubject ?: selected ?: "Unassigned"
+            val subjectToRecord = subjectForStart ?: storedRunningSubject ?: selected ?: "Unassigned"
             val completedRecords = if (
                 action in setOf("pause", "reset") &&
                 row.actionChanged &&
