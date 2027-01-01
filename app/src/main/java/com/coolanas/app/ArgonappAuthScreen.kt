@@ -218,7 +218,7 @@ fun ArgonappAuthScreen(
                 .height(225.dp)
                 .graphicsLayer {
                     rotationY = cardRotation + if (showingSignUpFace) 180f else 0f
-                    cameraDistance = 14f * density
+                    cameraDistance = 1000f * density
                 }
         ) {
             AuthCard(
