@@ -148,19 +148,9 @@ class MainActivity : ComponentActivity() {
                     color = MaterialTheme.colorScheme.background,
                 ) {
                     val userId = authenticatedUserId
-                    var fullscreenAuthStateInitialized by remember { mutableStateOf(false) }
-                    var lastFullscreenUserId by remember { mutableStateOf<String?>(null) }
                     SideEffect {
-                        if (!fullscreenAuthStateInitialized || lastFullscreenUserId != userId) {
-                            fullscreenAuthStateInitialized = true
-                            lastFullscreenUserId = userId
-                            val fullscreenFlag = WindowManager.LayoutParams.FLAG_FULLSCREEN
-                            if (userId != null) {
-                                window.setFlags(fullscreenFlag, fullscreenFlag)
-                            } else {
-                                window.clearFlags(fullscreenFlag)
-                            }
-                        }
+                        // The dashboard controls immersive mode only while timing or in Focus mode.
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
                     }
                     if (userId != null) {
                         StudyDashboardScreen(

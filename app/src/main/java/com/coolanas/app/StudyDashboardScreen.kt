@@ -1,8 +1,10 @@
 package com.coolanas.app
 
 import android.graphics.Bitmap
+import androidx.activity.compose.BackHandler
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.foundation.text.KeyboardOptions
@@ -13,6 +15,17 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.AnimatedContent
 import android.content.Context
+import android.app.Activity
+import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.os.Build
+import android.os.SystemClock
+import android.view.View
+import android.view.WindowInsets
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -20,6 +33,8 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -52,9 +67,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -78,6 +96,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -94,6 +113,7 @@ import io.github.jan.supabase.realtime.realtime
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.max
+import kotlin.math.sqrt
 
 data class CoolanasAccountProfile(
     val name: String = "Account",
@@ -133,8 +153,18 @@ fun StudyDashboardScreen(
     onSignOut: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
-    val appContext = LocalContext.current.applicationContext
+    val hostContext = LocalContext.current
+    val appContext = hostContext.applicationContext
+    val hostActivity = remember(hostContext) { hostContext.findActivity() }
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp
     var glassSettings by remember(userId) { mutableStateOf(CoolanasGlassSettings.load(appContext)) }
+    var focusMode by remember(userId) {
+        mutableStateOf(
+            appContext.getSharedPreferences("coolanas_ui", Context.MODE_PRIVATE)
+                .getBoolean("focus_mode_$userId", false)
+        )
+    }
+    val timerDigitsAlpha = remember { Animatable(1f) }
     val darkMode = isSystemInDarkTheme()
     val cached = remember(userId) { repository.cachedSubjects(userId) }
     var subjects by remember(userId) {
@@ -154,6 +184,7 @@ fun StudyDashboardScreen(
     var entryVisible by remember(userId) { mutableStateOf(false) }
     var accountMenuOpen by remember(userId) { mutableStateOf(false) }
     var subjectMenu by remember(userId) { mutableStateOf<String?>(null) }
+    var colourEditingSubject by remember(userId) { mutableStateOf<String?>(null) }
     var inlineEditingSubject by remember(userId) { mutableStateOf<String?>(null) }
     var inlineSubjectDraft by remember(userId) { mutableStateOf("") }
     val inlineSubjectFocusRequester = remember { FocusRequester() }
@@ -165,6 +196,7 @@ fun StudyDashboardScreen(
     val timerRunning = timer.startedAtMs != null
     val timerPaused = !timerRunning && timer.elapsedMs > 0L
     val pageBackground = when {
+        focusMode -> Color.Black
         timerRunning -> Color(0xFF080808)
         timerPaused -> Color(0xFFE9D99A)
         darkMode -> Color(0xFF17191D)
@@ -176,7 +208,7 @@ fun StudyDashboardScreen(
         label = "timer-page-background"
     )
     val timerScale by animateFloatAsState(
-        targetValue = if (timerRunning) 1.04f else 1f,
+        targetValue = if (timerRunning && !focusMode) 1.04f else 1f,
         animationSpec = tween(600, easing = FastOutSlowInEasing),
         label = "timer-focus-scale"
     )
@@ -201,6 +233,64 @@ fun StudyDashboardScreen(
             subjects.firstOrNull { it.name == activeSubjectName }?.color ?: 0
         ]
     )
+
+    // Focus mode is an immersive landscape timer. The regular running timer also hides
+    // Android's status and navigation bars, while the idle dashboard keeps them visible.
+    SideEffect {
+        hostActivity?.requestedOrientation = if (focusMode) {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+        val window = hostActivity?.window
+        val immersive = focusMode || timerRunning
+        if (window != null) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val controller = window.insetsController
+                if (immersive) {
+                    controller?.systemBarsBehavior =
+                        android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    controller?.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
+                } else {
+                    controller?.show(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                window.decorView.systemUiVisibility = if (immersive) {
+                    View.SYSTEM_UI_FLAG_FULLSCREEN or
+                        View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                        View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                } else {
+                    View.SYSTEM_UI_FLAG_VISIBLE
+                }
+            }
+        }
+    }
+
+    BackHandler(enabled = focusMode) {
+        focusMode = false
+        appContext.getSharedPreferences("coolanas_ui", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("focus_mode_$userId", false)
+            .apply()
+    }
+
+    DisposableEffect(hostActivity) {
+        onDispose {
+            hostActivity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            val window = hostActivity?.window
+            if (window != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    window.insetsController?.show(
+                        WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars()
+                    )
+                } else {
+                    @Suppress("DEPRECATION")
+                    window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
+                }
+            }
+        }
+    }
 
     LaunchedEffect(inlineEditingSubject) {
         if (inlineEditingSubject != null) {
@@ -443,6 +533,35 @@ fun StudyDashboardScreen(
         inlineEditingSubject = null
     }
 
+    DisposableEffect(focusMode, timerRunning, timerPaused, stopwatchBusy) {
+        val sensorManager = appContext.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+        val accelerometer = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        if (!focusMode || (!timerRunning && !timerPaused) ||
+            sensorManager == null || accelerometer == null
+        ) {
+            onDispose {}
+        } else {
+            var lastShakeAt = 0L
+            val listener = object : SensorEventListener {
+                override fun onSensorChanged(event: SensorEvent) {
+                    if (event.values.size < 3 || stopwatchBusy) return
+                    val x = event.values[0].toDouble()
+                    val y = event.values[1].toDouble()
+                    val z = event.values[2].toDouble()
+                    val magnitude = sqrt(x * x + y * y + z * z).toFloat()
+                    val elapsedRealtime = SystemClock.elapsedRealtime()
+                    if (magnitude > 24.5f && elapsedRealtime - lastShakeAt > 1_600L) {
+                        lastShakeAt = elapsedRealtime
+                        runStopwatchAction("reset")
+                    }
+                }
+
+                override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+            }
+            sensorManager.registerListener(listener, accelerometer, SensorManager.SENSOR_DELAY_UI)
+            onDispose { sensorManager.unregisterListener(listener) }
+        }
+    }
 
     CoolanasGlassHost(
         settings = glassSettings,
@@ -452,6 +571,7 @@ fun StudyDashboardScreen(
                 Modifier.fillMaxSize().background(
                     Brush.linearGradient(
                         colors = when {
+                            focusMode -> listOf(Color.Black, Color.Black, Color.Black)
                             timerRunning -> listOf(Color(0xFF070A12), Color(0xFF171322), Color(0xFF0B1A20))
                             timerPaused -> listOf(animatedBackground, Color(0xFFE8EAF4), Color(0xFFEDE4F6))
                             darkMode -> listOf(Color(0xFF0C1423), Color(0xFF17243A), Color(0xFF171827))
@@ -460,7 +580,7 @@ fun StudyDashboardScreen(
                     )
                 )
             ) {
-                Canvas(Modifier.fillMaxSize()) {
+                if (!focusMode) Canvas(Modifier.fillMaxSize()) {
                     val firstGlow = if (darkMode) Color(0xFF5977C5).copy(alpha = 0.28f) else Color(0xFF8AB9F1).copy(alpha = 0.34f)
                     val secondGlow = if (darkMode) Color(0xFF9B64C5).copy(alpha = 0.21f) else Color(0xFFB7A0E8).copy(alpha = 0.28f)
                     drawRect(
@@ -546,7 +666,7 @@ fun StudyDashboardScreen(
                 )
                 DashboardPage.Timer -> {
         AnimatedVisibility(
-            visible = entryVisible && !timerRunning && activePage != DashboardPage.GlassSettings,
+            visible = entryVisible && !timerRunning && !focusMode && activePage != DashboardPage.GlassSettings,
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(top = 18.dp, end = 20.dp),
@@ -598,35 +718,70 @@ fun StudyDashboardScreen(
         ) {
             Surface(
                 modifier = Modifier
-                    .fillMaxWidth(0.9f)
-                    .widthIn(max = if (timerRunning) 490.dp else 390.dp)
+                    .fillMaxWidth(if (focusMode) 0.96f else 0.9f)
+                    .widthIn(max = if (focusMode) 1200.dp else if (timerRunning) 490.dp else 390.dp)
                     .graphicsLayer {
                         scaleX = timerScale
                         scaleY = timerScale
                     }
                     .animateContentSize(tween(550, easing = FastOutSlowInEasing))
-                    .coolanasLiquidGlass(shape = RoundedCornerShape(22.dp), opacityMultiplier = 1.20f),
-                shape = RoundedCornerShape(22.dp),
+                    .then(
+                        if (focusMode) Modifier
+                        else Modifier.coolanasLiquidGlass(
+                            shape = RoundedCornerShape(22.dp),
+                            opacityMultiplier = 1.20f
+                        )
+                    ),
+                shape = if (focusMode) RoundedCornerShape(0.dp) else RoundedCornerShape(22.dp),
                 color = Color.Transparent,
-                border = androidx.compose.foundation.BorderStroke(0.8.dp, Color.White.copy(alpha = if (darkMode) 0.14f else 0.30f)),
+                border = if (focusMode) null else androidx.compose.foundation.BorderStroke(
+                    0.8.dp,
+                    Color.White.copy(alpha = if (darkMode) 0.14f else 0.30f)
+                ),
                 tonalElevation = 0.dp
             ) {
                 Box(
                     modifier = Modifier.padding(
-                        horizontal = if (timerRunning) 20.dp else 14.dp,
-                        vertical = if (timerRunning) 18.dp else 13.dp
+                        horizontal = if (focusMode) 0.dp else if (timerRunning) 20.dp else 14.dp,
+                        vertical = if (focusMode) 0.dp else if (timerRunning) 18.dp else 13.dp
                     )
                 ) {
-                    Text(
-                        text = formatStudyTime(timer.elapsedAt(now + serverClockOffsetMs)),
-                        modifier = Modifier.align(Alignment.Center),
-                        fontSize = if (timerRunning) 27.sp else 34.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = (-1.8).sp,
-                        color = if (darkMode && !timerRunning && !timerPaused) Color(0xFFF6F6F7) else Color(0xFF171717),
-                        textAlign = TextAlign.Center
-                    )
-                    Row(
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .fillMaxWidth()
+                            .height(if (focusMode) 190.dp else if (timerRunning) 54.dp else 46.dp)
+                            .graphicsLayer { alpha = timerDigitsAlpha.value }
+                            .clickable(enabled = stopwatchReady && !stopwatchBusy) {
+                                scope.launch {
+                                    timerDigitsAlpha.snapTo(0.34f)
+                                    timerDigitsAlpha.animateTo(
+                                        1f,
+                                        animationSpec = tween(
+                                            640,
+                                            easing = CubicBezierEasing(0.16f, 1f, 0.30f, 1f)
+                                        )
+                                    )
+                                }
+                                runStopwatchAction(if (timerRunning) "pause" else "start")
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        AnimatedTimerDigits(
+                            value = formatStudyTime(timer.elapsedAt(now + serverClockOffsetMs)),
+                            fontSize = if (focusMode) {
+                                (screenWidthDp * 0.155f).coerceIn(62f, 132f).sp
+                            } else if (timerRunning) 27.sp else 34.sp,
+                            color = when {
+                                focusMode && timerPaused -> Color(0xFFE6BD36)
+                                focusMode || timerRunning -> Color.White
+                                darkMode && !timerRunning && !timerPaused -> Color(0xFFF6F6F7)
+                                else -> Color(0xFF171717)
+                            },
+                            letterSpacing = if (focusMode) (-2.6).sp else (-1.8).sp
+                        )
+                    }
+                    if (!focusMode) Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(if (timerRunning) 54.dp else 46.dp),
@@ -675,7 +830,7 @@ fun StudyDashboardScreen(
 
         val shownSubject = activeSubjectName
         AnimatedVisibility(
-            visible = entryVisible && !shownSubject.isNullOrBlank() && (timerRunning || timerPaused),
+            visible = entryVisible && !focusMode && !shownSubject.isNullOrBlank() && (timerRunning || timerPaused),
             modifier = Modifier
                 .align(Alignment.Center)
                 .offset(y = if (timerPaused) 73.dp else 72.dp),
@@ -700,7 +855,7 @@ fun StudyDashboardScreen(
         }
 
         AnimatedVisibility(
-            visible = entryVisible && !timerRunning,
+            visible = entryVisible && !timerRunning && !focusMode,
             modifier = Modifier
                 .align(Alignment.Center)
                 .offset(y = if (timerPaused) 160.dp else 68.dp),
@@ -718,22 +873,33 @@ fun StudyDashboardScreen(
                 contentPadding = PaddingValues(horizontal = 2.dp)
             ) {
                 items(subjects, key = { it.name }) { subject ->
-                    Box {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         val chosen = selectedSubject == subject.name
-                        var lastSubjectTapAt by remember(subject.name) { mutableLongStateOf(0L) }
                         Surface(
-                            modifier = Modifier.coolanasGlassClickable(shape = CircleShape) {
-                                val tappedAt = android.os.SystemClock.elapsedRealtime()
-                                if (lastSubjectTapAt > 0L && tappedAt - lastSubjectTapAt <= 350L) {
-                                    subjectMenu = subject.name
-                                    lastSubjectTapAt = 0L
-                                } else {
-                                    lastSubjectTapAt = tappedAt
-                                    inlineEditingSubject?.let { finishInlineSubjectEdit(it) }
-                                    selectedSubject = subject.name
-                                    repository.selectSubject(userId, subject.name)
-                                }
-                            },
+                            modifier = Modifier
+                                .coolanasLiquidGlass(shape = CircleShape, opacityMultiplier = 0.92f)
+                                .clip(CircleShape)
+                                .combinedClickable(
+                                    interactionSource = remember(subject.name) {
+                                        androidx.compose.foundation.interaction.MutableInteractionSource()
+                                    },
+                                    indication = null,
+                                    onClick = {
+                                        inlineEditingSubject?.let { finishInlineSubjectEdit(it) }
+                                        selectedSubject = subject.name
+                                        repository.selectSubject(userId, subject.name)
+                                        colourEditingSubject = null
+                                    },
+                                    onDoubleClick = {
+                                        colourEditingSubject = null
+                                        inlineEditingSubject = subject.name
+                                        inlineSubjectDraft = subject.name
+                                    },
+                                    onLongClick = {
+                                        colourEditingSubject =
+                                            if (colourEditingSubject == subject.name) null else subject.name
+                                    }
+                                ),
                             shape = CircleShape,
                             color = (if (chosen || !darkMode) {
                                 Color(StudySyncManager.subjectPalette[subject.color])
@@ -773,27 +939,16 @@ fun StudyDashboardScreen(
                                 )
                             }
                         }
-                        DropdownMenu(
-                            expanded = subjectMenu == subject.name,
-                            onDismissRequest = { subjectMenu = null }
+                        AnimatedVisibility(
+                            visible = colourEditingSubject == subject.name,
+                            enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.92f, animationSpec = tween(180)),
+                            exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.92f, animationSpec = tween(140))
                         ) {
-                            Text(
-                                "Rename",
-                                modifier = Modifier.fillMaxWidth().coolanasGlassClickable(shape = RoundedCornerShape(10.dp)) {
-                                    subjectMenu = null
-                                    inlineEditingSubject = subject.name
-                                    inlineSubjectDraft = subject.name
-                                }.padding(horizontal = 14.dp, vertical = 11.dp),
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                "Colour",
-                                modifier = Modifier.padding(start = 16.dp, top = 6.dp, bottom = 4.dp),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 12.sp
-                            )
                             Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                modifier = Modifier
+                                    .padding(top = 7.dp)
+                                    .coolanasLiquidGlass(shape = RoundedCornerShape(18.dp), opacityMultiplier = 0.96f)
+                                    .padding(horizontal = 8.dp, vertical = 7.dp),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -806,25 +961,26 @@ fun StudyDashboardScreen(
                                                     if (it.name == subject.name) it.copy(color = index) else it
                                                 }
                                                 saveSubjectChanges(updated)
-                                                subjectMenu = null
+                                                colourEditingSubject = null
                                             },
                                         shape = CircleShape,
-                                        color = Color.Transparent,
+                                        color = Color(paletteColour),
                                         border = androidx.compose.foundation.BorderStroke(
                                             if (subject.color == index) 2.dp else 1.dp,
                                             if (subject.color == index) Color(0xFF333333) else Color(0xFFBBBBBB)
                                         )
                                     ) {}
                                 }
+                                Text(
+                                    "×",
+                                    modifier = Modifier.coolanasGlassClickable(shape = CircleShape) {
+                                        saveSubjectChanges(subjects.filterNot { it.name == subject.name })
+                                        colourEditingSubject = null
+                                    }.padding(horizontal = 5.dp),
+                                    color = MaterialTheme.colorScheme.error,
+                                    fontSize = 16.sp
+                                )
                             }
-                            Text(
-                                "Delete",
-                                modifier = Modifier.fillMaxWidth().coolanasGlassClickable(shape = RoundedCornerShape(10.dp)) {
-                                    saveSubjectChanges(subjects.filterNot { it.name == subject.name })
-                                    subjectMenu = null
-                                }.padding(horizontal = 14.dp, vertical = 11.dp),
-                                color = MaterialTheme.colorScheme.error
-                            )
                         }
                     }
                 }
@@ -882,7 +1038,7 @@ fun StudyDashboardScreen(
                 Surface(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(top = 70.dp, end = 18.dp)
+                        .padding(top = 94.dp, end = 18.dp)
                         .width(270.dp)
                         .coolanasLiquidGlass(shape = RoundedCornerShape(22.dp), opacityMultiplier = 1f)
                         .clip(RoundedCornerShape(22.dp))
@@ -909,11 +1065,33 @@ fun StudyDashboardScreen(
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 15.sp
                         )
-                        if (accountProfile.email.isNotBlank()) {
-                            Text(
-                                accountProfile.email,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 12.sp
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    "Focus mode",
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    "Landscape, black screen and shake to reset",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontSize = 10.sp
+                                )
+                            }
+                            Switch(
+                                checked = focusMode,
+                                onCheckedChange = { enabled ->
+                                    focusMode = enabled
+                                    appContext.getSharedPreferences("coolanas_ui", Context.MODE_PRIVATE)
+                                        .edit()
+                                        .putBoolean("focus_mode_$userId", enabled)
+                                        .apply()
+                                    if (enabled) accountMenuOpen = false
+                                }
                             )
                         }
                         Surface(
@@ -956,7 +1134,8 @@ fun StudyDashboardScreen(
         }
 
         AnimatedVisibility(
-            visible = activePage != DashboardPage.GlassSettings && !(activePage == DashboardPage.Timer && timerRunning),
+            visible = activePage != DashboardPage.GlassSettings &&
+                !(activePage == DashboardPage.Timer && timerRunning) && !focusMode,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp),
             enter = fadeIn(tween(420, easing = FastOutSlowInEasing)) +
                 slideInVertically(initialOffsetY = { it / 2 }, animationSpec = tween(520, easing = FastOutSlowInEasing)),
@@ -973,6 +1152,62 @@ fun StudyDashboardScreen(
                 }
             )
         }
+        }
+    }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+@Composable
+private fun AnimatedTimerDigits(
+    value: String,
+    fontSize: androidx.compose.ui.unit.TextUnit,
+    color: Color,
+    letterSpacing: androidx.compose.ui.unit.TextUnit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        value.forEachIndexed { index, digit ->
+            AnimatedContent(
+                targetState = digit,
+                transitionSpec = {
+                    (
+                        slideInVertically(
+                            animationSpec = tween(
+                                260,
+                                easing = CubicBezierEasing(0.16f, 1f, 0.30f, 1f)
+                            ),
+                            initialOffsetY = { height -> height }
+                        ) + fadeIn(tween(210))
+                    ) togetherWith (
+                        slideOutVertically(
+                            animationSpec = tween(
+                                220,
+                                easing = CubicBezierEasing(0.4f, 0f, 1f, 1f)
+                            ),
+                            targetOffsetY = { height -> -height }
+                        ) + fadeOut(tween(180))
+                    )
+                },
+                label = "stopwatch-digit-$index"
+            ) { shownDigit ->
+                Text(
+                    text = shownDigit.toString(),
+                    fontSize = fontSize,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = FontFamily.Monospace,
+                    letterSpacing = letterSpacing,
+                    color = color,
+                    textAlign = TextAlign.Center
+                )
+            }
         }
     }
 }
