@@ -10,7 +10,6 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
-import android.view.View
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -23,13 +22,11 @@ import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -38,12 +35,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -51,14 +46,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -78,8 +70,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontFamily
@@ -87,6 +82,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.jan.supabase.realtime.PostgresAction
@@ -97,14 +93,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
-import java.util.UUID
-import kotlin.math.abs
-import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.sqrt
 
@@ -132,22 +123,22 @@ private val ArgonExponentialEaseOut = Easing { fraction ->
     (1.0 - 2.0.pow(-10.0 * fraction.toDouble())).toFloat()
 }
 
-@Suppress("DEPRECATION")
 private fun setArgonWindowMode(activity: Activity, immersive: Boolean, landscape: Boolean) {
     activity.requestedOrientation = if (landscape) {
         ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
     } else {
-        ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
     }
-    activity.window.decorView.systemUiVisibility = if (immersive) {
-        View.SYSTEM_UI_FLAG_FULLSCREEN or
-            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
-            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
-            View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
-            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
-            View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+    val window = activity.window
+    val controller = WindowCompat.getInsetsController(window, window.decorView)
+    if (immersive) {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        controller.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.hide(WindowInsetsCompat.Type.systemBars())
     } else {
-        View.SYSTEM_UI_FLAG_VISIBLE
+        controller.show(WindowInsetsCompat.Type.systemBars())
+        WindowCompat.setDecorFitsSystemWindows(window, true)
     }
 }
 
@@ -189,8 +180,10 @@ fun StudyDashboardScreen(
     val sensorManager = remember(localContext) {
         localContext.getSystemService(Context.SENSOR_SERVICE) as SensorManager
     }
-    val taskSyncMutex = remember(userId) { Mutex() }
     val timerStartAlpha = remember { Animatable(1f) }
+    val focusPreferences = remember(userId) {
+        appContext.getSharedPreferences("argon_dashboard_preferences", Context.MODE_PRIVATE)
+    }
 
     var subjects by remember(userId) {
         mutableStateOf(repository.cachedSubjects(userId) ?: StudySyncManager.defaultSubjects)
@@ -206,30 +199,23 @@ fun StudyDashboardScreen(
     var timerBusy by remember(userId) { mutableStateOf(false) }
     var statusMessage by remember(userId) { mutableStateOf<String?>(null) }
     var avatar by remember(userId) { mutableStateOf<Bitmap?>(null) }
-    var tasks by remember(userId) { mutableStateOf(emptyList<CoolanasDashboardTask>()) }
-    var taskSnapshot by remember(userId) { mutableStateOf(CoolanasDashboardTasksSnapshot()) }
-    var taskReady by remember(userId) { mutableStateOf(false) }
-    var taskMessage by remember(userId) { mutableStateOf<String?>(null) }
-    var taskDraft by remember(userId) { mutableStateOf("") }
-    var taskPanelExpanded by remember(userId) { mutableStateOf(true) }
     var addSubjectDialog by remember(userId) { mutableStateOf(false) }
     var subjectDraft by remember(userId) { mutableStateOf("") }
     var editingSubject by remember(userId) { mutableStateOf<String?>(null) }
     var subjectMenu by remember(userId) { mutableStateOf<String?>(null) }
     var colourMenuSubject by remember(userId) { mutableStateOf<String?>(null) }
-    var editTask by remember(userId) { mutableStateOf<CoolanasDashboardTask?>(null) }
-    var editTaskDraft by remember(userId) { mutableStateOf("") }
-    var taskMenu by remember(userId) { mutableStateOf<String?>(null) }
     var profileMenu by remember(userId) { mutableStateOf(false) }
-    var focusModeEnabled by remember(userId) { mutableStateOf(false) }
+    var focusModeEnabled by remember(userId) {
+        mutableStateOf(focusPreferences.getBoolean("focus_mode_enabled_$userId", false))
+    }
+    var focusModeActive by remember(userId) { mutableStateOf(false) }
+    var guideVisible by remember(userId) { mutableStateOf(false) }
     var entryVisible by remember(userId) { mutableStateOf(false) }
-    var taskRevision by remember(userId) { mutableIntStateOf(0) }
 
     val darkMode = false
     val timerRunning = timer.startedAtMs != null
     val timerPaused = !timerRunning && timer.elapsedMs > 0L
-    val taskDayLocked = taskSnapshot.taskDays.firstOrNull { it.date == argonDateKey() }?.locked == true
-    val focusMode = focusModeEnabled
+    val focusMode = focusModeActive
     val activeSubject = timer.runningSubject ?: selectedSubject
     val pageBackground = when {
         focusMode -> Color.Black
@@ -250,14 +236,19 @@ fun StudyDashboardScreen(
     }
     val secondaryText = if (timerRunning || timerPaused) Color.White.copy(alpha = 0.68f) else Color(0xFF6C6C6C)
 
-    val immersiveUi = timerRunning || focusMode
-    LaunchedEffect(hostActivity, immersiveUi, focusMode) {
-        hostActivity?.let { setArgonWindowMode(it, immersiveUi, focusMode) }
+    LaunchedEffect(userId, focusModeEnabled) {
+        focusPreferences.edit()
+            .putBoolean("focus_mode_enabled_$userId", focusModeEnabled)
+            .apply()
+    }
+    LaunchedEffect(hostActivity, focusModeActive) {
+        hostActivity?.let { setArgonWindowMode(it, immersive = true, landscape = focusModeActive) }
     }
     DisposableEffect(hostActivity) {
         onDispose { hostActivity?.let { setArgonWindowMode(it, immersive = false, landscape = false) } }
     }
-    BackHandler(enabled = focusMode) { focusModeEnabled = false }
+    BackHandler(enabled = guideVisible) { guideVisible = false }
+    BackHandler(enabled = focusModeActive && !guideVisible) { focusModeActive = false }
 
     fun updateSubjects(updated: List<StudySubject>) {
         subjects = updated
@@ -295,51 +286,6 @@ fun StudyDashboardScreen(
         statusMessage = null
     }
 
-    fun persistTaskChanges(updated: List<CoolanasDashboardTask>) {
-        tasks = updated
-        taskMessage = null
-        taskRevision += 1
-        val revision = taskRevision
-        scope.launch {
-            taskSyncMutex.withLock {
-                val saved = withContext(Dispatchers.IO) {
-                    repository.saveDashboardTasks(userId, updated, taskSnapshot)
-                }
-                if (revision == taskRevision) {
-                    taskSnapshot = saved
-                    taskMessage = if (saved.fromCache) {
-                        "Saved on this device. Cloud sync will retry when connected."
-                    } else null
-                }
-            }
-        }
-    }
-
-    fun toggleTaskCompletion(task: CoolanasDashboardTask) {
-        if (taskDayLocked || !taskReady) return
-        val today = argonDateKey()
-        val completing = !task.completed
-        persistTaskChanges(tasks.map { current ->
-            if (current.id == task.id) {
-                current.copy(
-                    completed = completing,
-                    completedAt = if (completing) today else null
-                )
-            } else current
-        })
-    }
-
-    fun moveTask(taskId: String, direction: Int) {
-        if (taskDayLocked || direction == 0) return
-        val from = tasks.indexOfFirst { it.id == taskId }
-        val to = (from + direction).coerceIn(0, tasks.lastIndex)
-        if (from < 0 || from == to) return
-        val updated = tasks.toMutableList()
-        val moved = updated.removeAt(from)
-        updated.add(to, moved)
-        persistTaskChanges(updated)
-    }
-
     fun runStopwatchAction(action: String) {
         if (timerBusy || action !in setOf("toggle", "start", "pause", "reset")) return
         val previous = timer
@@ -370,6 +316,7 @@ fun StudyDashboardScreen(
                 }
 
                 if (effectiveAction == "start") {
+                    focusModeActive = focusModeEnabled
                     scope.launch {
                         timerStartAlpha.snapTo(0f)
                         timerStartAlpha.animateTo(
@@ -377,6 +324,15 @@ fun StudyDashboardScreen(
                             animationSpec = tween(720, easing = ArgonExponentialEaseOut)
                         )
                     }
+                }
+                if (effectiveAction == "reset") {
+                    val resetState = previous.copy(
+                        elapsedMs = 0L,
+                        startedAtMs = null,
+                        runningSubject = null
+                    )
+                    timer = resetState
+                    updateArgonTimerNotification(appContext, resetState, clockOffsetMs, selectedSubject)
                 }
 
                 val result = withContext(Dispatchers.IO) {
@@ -415,7 +371,7 @@ fun StudyDashboardScreen(
         }
     }
 
-    DisposableEffect(focusMode, timerRunning, timerPaused) {
+    DisposableEffect(focusModeActive, timerRunning, timerPaused) {
         if (!focusMode) {
             onDispose { }
         } else {
@@ -429,9 +385,9 @@ fun StudyDashboardScreen(
                         val values = event?.values ?: return
                         val magnitude = sqrt((values[0] * values[0] + values[1] * values[1] + values[2] * values[2]).toDouble()).toFloat()
                         val nowMs = System.currentTimeMillis()
-                        if ((timerRunning || timerPaused) && magnitude > 17f && nowMs - lastShakeAt > 1_200L) {
+                        if (focusModeActive && magnitude > 17f && nowMs - lastShakeAt > 1_200L) {
                             lastShakeAt = nowMs
-                            runStopwatchAction("reset")
+                            focusModeActive = false
                         }
                     }
                     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
@@ -466,14 +422,6 @@ fun StudyDashboardScreen(
             selectedSubject = null
             repository.selectSubject(userId, null)
         }
-        val taskData = runCatching {
-            withContext(Dispatchers.IO) { repository.loadDashboardTasks(userId) }
-        }.getOrNull()
-        if (taskData != null) {
-            taskSnapshot = taskData
-            tasks = taskData.tasks
-        }
-        taskReady = true
         avatar = withContext(Dispatchers.IO) {
             repository.loadProfileAvatar(userId, accountProfile.googleAvatarUrl)
         }
@@ -495,12 +443,6 @@ fun StudyDashboardScreen(
                 val loaded = withContext(Dispatchers.IO) { repository.loadSubjects(userId) }
                 subjects = loaded.subjects
                 subjectsEditable = loaded.editable
-            }
-            runCatching {
-                val loaded = withContext(Dispatchers.IO) { repository.loadDashboardTasks(userId) }
-                taskSnapshot = loaded
-                tasks = loaded.tasks
-                taskReady = true
             }
             withContext(Dispatchers.IO) { repository.syncPending(userId) }
         }
@@ -559,7 +501,6 @@ fun StudyDashboardScreen(
 
     val elapsed = timer.elapsedAt(now + clockOffsetMs)
     val displayTime = argonFormatTime(elapsed)
-    val todayTasks = tasks.filter { it.dueDate.isNullOrBlank() || it.dueDate <= argonDateKey() }
     val activeSubjectColour = ArgonSubjectPalette[
         subjects.firstOrNull { it.name == activeSubject }?.color?.coerceIn(0, 6) ?: 0
     ]
@@ -611,9 +552,28 @@ fun StudyDashboardScreen(
                         )
                         DropdownMenuItem(
                             text = { Text("Focus") },
+                            trailingIcon = {
+                                Switch(
+                                    checked = focusModeEnabled,
+                                    onCheckedChange = { enabled ->
+                                        focusModeEnabled = enabled
+                                        if (!enabled) focusModeActive = false
+                                        else if (timerRunning) focusModeActive = true
+                                    }
+                                )
+                            },
                             onClick = {
-                                focusModeEnabled = !focusModeEnabled
+                                val enabled = !focusModeEnabled
+                                focusModeEnabled = enabled
+                                if (!enabled) focusModeActive = false
+                                else if (timerRunning) focusModeActive = true
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Guide") },
+                            onClick = {
                                 profileMenu = false
+                                guideVisible = true
                             }
                         )
                         DropdownMenuItem(
@@ -629,8 +589,7 @@ fun StudyDashboardScreen(
 
             AnimatedVisibility(
                 visible = entryVisible,
-                modifier = if (focusMode) Modifier.align(Alignment.Center)
-                else Modifier.align(Alignment.TopCenter).padding(top = availableHeight * 0.335f),
+                modifier = Modifier.align(Alignment.Center),
                 enter = fadeIn(tween(550, easing = FastOutSlowInEasing)) +
                     slideInVertically(initialOffsetY = { 16 }, animationSpec = tween(650, easing = FastOutSlowInEasing)),
                 exit = fadeOut(tween(180))
@@ -645,9 +604,9 @@ fun StudyDashboardScreen(
                         exit = fadeOut(tween(160)) + slideOutVertically(targetOffsetY = { -8 })
                     ) {
                         Surface(
-                            modifier = Modifier.combinedClickable(
-                                onClick = { runStopwatchAction("reset") }
-                            ),
+                            modifier = Modifier.clickable(enabled = !timerBusy) {
+                                runStopwatchAction("reset")
+                            },
                             shape = CircleShape,
                             color = Color.Transparent,
                             border = BorderStroke(1.5.dp, Color.White.copy(alpha = 0.92f))
@@ -752,7 +711,19 @@ fun StudyDashboardScreen(
                                                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                                                     keyboardActions = KeyboardActions(onDone = { saveSubjectDraft(subject.name) })
                                                 )
-                                                Text("✓", modifier = Modifier.combinedClickable(onClick = { saveSubjectDraft(subject.name) }), color = Color(0xFF222222), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                                                Surface(
+                                modifier = Modifier.clip(CircleShape).combinedClickable(onClick = { saveSubjectDraft(subject.name) }),
+                                shape = CircleShape,
+                                color = Color(0xFF222222)
+                            ) {
+                                Text(
+                                    "Save",
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    color = Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                                                 Text("×", modifier = Modifier.combinedClickable(onClick = { editingSubject = null; subjectDraft = "" }), color = Color(0xFF555555), fontSize = 18.sp)
                                             }
                                         }
@@ -795,7 +766,19 @@ fun StudyDashboardScreen(
                                                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                                                     keyboardActions = KeyboardActions(onDone = { saveSubjectDraft(null) })
                                                 )
-                                                Text("✓", modifier = Modifier.combinedClickable(onClick = { saveSubjectDraft(null) }), color = Color(0xFF222222), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                                                Surface(
+                                                    modifier = Modifier.clip(CircleShape).combinedClickable(onClick = { saveSubjectDraft(null) }),
+                                                    shape = CircleShape,
+                                                    color = Color(0xFF222222)
+                                                ) {
+                                                    Text(
+                                                        "Save",
+                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                                        color = Color.White,
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.SemiBold
+                                                    )
+                                                }
                                                 Text("×", modifier = Modifier.combinedClickable(onClick = { addSubjectDialog = false; subjectDraft = "" }), color = Color(0xFF555555), fontSize = 18.sp)
                                             }
                                         }
@@ -903,360 +886,57 @@ fun StudyDashboardScreen(
                 }
             }
 
-            AnimatedVisibility(
-                visible = taskPanelExpanded && !focusMode,
-                modifier = Modifier.align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 24.dp),
-                enter = fadeIn(tween(320)) + slideInVertically(
-                    animationSpec = tween(340, easing = FastOutSlowInEasing),
-                    initialOffsetY = { it / 3 }
-                ),
-                exit = fadeOut(tween(320)) + slideOutVertically(
-                    animationSpec = tween(320, easing = FastOutSlowInEasing),
-                    targetOffsetY = { it / 3 }
-                )
-            ) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth().heightIn(max = availableHeight * 0.45f)
-                        .animateContentSize(tween(240, easing = FastOutSlowInEasing)),
-                    shape = RoundedCornerShape(8.dp),
-                    color = Color(0xFFF1F1F1),
-                    border = BorderStroke(1.5.dp, Color(0xFF111111))
-                ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                "Task list",
-                                color = Color(0xFF171717),
-                                fontSize = 22.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                DashboardSquareButton(
-                                    label = "Collapse task list",
-                                    symbol = "≡",
-                                    onClick = { taskPanelExpanded = false }
-                                )
-                                DashboardSquareButton(
-                                    label = if (taskDayLocked) "Unlock today's tasks" else "Lock today's tasks",
-                                    symbol = if (taskDayLocked) "🔒" else "⌑",
-                                    onClick = {
-                                        if (taskReady) {
-                                            val next = !taskDayLocked
-                                            scope.launch {
-                                                val saved = withContext(Dispatchers.IO) {
-                                                    repository.saveDashboardTaskDayLock(
-                                                        userId, tasks, taskSnapshot, next
-                                                    )
-                                                }
-                                                taskSnapshot = saved
-                                                taskMessage = if (saved.fromCache) {
-                                                    "Saved on this device. Cloud sync will retry when connected."
-                                                } else null
-                                            }
-                                        }
-                                    }
-                                )
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(9.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Surface(
-                                modifier = Modifier.weight(1f).height(54.dp),
-                                shape = RoundedCornerShape(13.dp),
-                                color = Color.White,
-                                border = BorderStroke(1.dp, Color(0xFFD7D7D7))
-                            ) {
-                                Box(Modifier.fillMaxSize().padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
-                                    if (taskDraft.isBlank()) {
-                                        Text("Add a task…", color = Color(0xFF888888), fontSize = 17.sp)
-                                    }
-                                    BasicTextField(
-                                        value = taskDraft,
-                                        onValueChange = { taskDraft = it.take(180) },
-                                        enabled = !taskDayLocked && taskReady,
-                                        singleLine = true,
-                                        textStyle = TextStyle(color = Color(0xFF222222), fontSize = 17.sp),
-                                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                                        keyboardActions = KeyboardActions(onDone = {
-                                            val value = taskDraft.trim()
-                                            if (value.isNotBlank() && tasks.size < 100 && !taskDayLocked) {
-                                                val next = tasks + CoolanasDashboardTask(
-                                                    id = UUID.randomUUID().toString(),
-                                                    text = value
-                                                )
-                                                taskDraft = ""
-                                                persistTaskChanges(next)
-                                            }
-                                        })
-                                    )
-                                }
-                            }
-                            Surface(
-                                modifier = Modifier.size(54.dp).combinedClickable(
-                                    onClick = {
-                                        val value = taskDraft.trim()
-                                        if (value.isNotBlank() && tasks.size < 100 && !taskDayLocked) {
-                                            val next = tasks + CoolanasDashboardTask(
-                                                id = UUID.randomUUID().toString(),
-                                                text = value
-                                            )
-                                            taskDraft = ""
-                                            persistTaskChanges(next)
-                                        } else if (tasks.size >= 100) {
-                                            taskMessage = "You can have up to 100 tasks."
-                                        }
-                                    }
-                                ),
-                                shape = RoundedCornerShape(13.dp),
-                                color = Color(0xFF202020)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text("+", fontSize = 29.sp, color = Color.White)
-                                }
-                            }
-                        }
-
-                        LazyColumn(
-                            modifier = Modifier.fillMaxWidth().heightIn(max = availableHeight * 0.24f),
-                            verticalArrangement = Arrangement.spacedBy(7.dp)
-                        ) {
-                            if (!taskReady) {
-                                item { TaskEmptyState("Loading tasks…") }
-                            } else if (todayTasks.isEmpty()) {
-                                item { TaskEmptyState("No tasks yet. Add one above.") }
-                            } else {
-                                items(todayTasks, key = { it.id }) { task ->
-                                    DashboardTaskRow(
-                                        task = task,
-                                        locked = taskDayLocked,
-                                        menuOpen = taskMenu == task.id,
-                                        onMenuOpen = { taskMenu = task.id },
-                                        onMenuClose = { taskMenu = null },
-                                        onComplete = { toggleTaskCompletion(task) },
-                                        onEdit = {
-                                            editTaskDraft = task.text
-                                            editTask = task
-                                            taskMenu = null
-                                        },
-                                        onDelete = {
-                                            persistTaskChanges(tasks.filterNot { it.id == task.id })
-                                            taskMenu = null
-                                        },
-                                        onMove = { direction -> moveTask(task.id, direction) }
-                                    )
-                                }
-                            }
-                        }
-                        if (taskMessage != null) {
-                            Text(
-                                taskMessage.orEmpty(),
-                                color = Color(0xFF8A5B20),
-                                fontSize = 11.sp
-                            )
-                        }
-                    }
-                }
-            }
-
-            AnimatedVisibility(
-                visible = !taskPanelExpanded && !focusMode,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 92.dp),
-                enter = fadeIn(tween(260)) + slideInVertically(initialOffsetY = { 12 }),
-                exit = fadeOut(tween(220)) + slideOutVertically(targetOffsetY = { 12 })
-            ) {
-                Surface(
-                    modifier = Modifier.size(60.dp).combinedClickable(
-                        onClick = { taskPanelExpanded = true }
-                    ),
-                    shape = RoundedCornerShape(19.dp),
-                    color = Color(0xFFF8F8F8),
-                    border = BorderStroke(1.dp, Color.White),
-                    shadowElevation = 5.dp
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        TaskListMenuGlyph()
-                    }
-                }
-            }
         }
     }
 
-    val taskBeingEdited = editTask
-    if (taskBeingEdited != null) {
-        AlertDialog(
-            onDismissRequest = { editTask = null },
-            title = { Text("Edit task") },
-            text = {
-                OutlinedTextField(
-                    value = editTaskDraft,
-                    onValueChange = { editTaskDraft = it.take(180) },
-                    singleLine = true,
-                    label = { Text("Task") }
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val text = editTaskDraft.trim()
-                    if (text.isNotBlank() && !taskDayLocked) {
-                        persistTaskChanges(tasks.map {
-                            if (it.id == taskBeingEdited.id) it.copy(text = text) else it
-                        })
-                    }
-                    editTask = null
-                }) { Text("Save") }
-            },
-            dismissButton = {
-                TextButton(onClick = { editTask = null }) { Text("Cancel") }
-            }
-        )
-    }
-}
-
-@Composable
-private fun DashboardSquareButton(
-    label: String,
-    symbol: String,
-    onClick: () -> Unit
-) {
-    Surface(
-        modifier = Modifier.size(48.dp).combinedClickable(onClick = onClick),
-        shape = RoundedCornerShape(13.dp),
-        color = Color.White,
-        border = BorderStroke(1.dp, Color(0xFFE1E1E1)),
-        shadowElevation = 2.dp
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(symbol, fontSize = 22.sp, color = Color(0xFF505050))
-        }
-    }
-}
-
-@Composable
-private fun TaskListMenuGlyph() {
-    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        repeat(3) {
-            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                repeat(3) {
-                    Box(
-                        Modifier.size(5.dp).clip(RoundedCornerShape(1.dp))
-                            .background(Color(0xFF252525))
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TaskEmptyState(text: String) {
-    Surface(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp),
-        shape = RoundedCornerShape(14.dp),
-        color = Color.Transparent,
-        border = BorderStroke(1.dp, Color(0xFFD7D7D7))
-    ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(12.dp)) {
-            Text(text, color = Color(0xFF808080), fontSize = 13.sp, textAlign = TextAlign.Center)
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun DashboardTaskRow(
-    task: CoolanasDashboardTask,
-    locked: Boolean,
-    menuOpen: Boolean,
-    onMenuOpen: () -> Unit,
-    onMenuClose: () -> Unit,
-    onComplete: () -> Unit,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit,
-    onMove: (Int) -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(Color.White)
-            .border(1.dp, if (task.completed) Color(0xFF7DB78A) else Color(0xFFE1E1E1), RoundedCornerShape(10.dp))
-            .combinedClickable(onClick = {}, onLongClick = { if (!locked) onMenuOpen() })
-            .padding(horizontal = 8.dp, vertical = 5.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
+    if (guideVisible) {
+        val uriHandler = LocalUriHandler.current
         Box(
-            modifier = Modifier.size(34.dp).pointerInput(task.id, locked) {
-                if (!locked) {
-                    var accumulated = 0f
-                    detectDragGesturesAfterLongPress(
-                        onDragStart = { accumulated = 0f },
-                        onDragEnd = { accumulated = 0f },
-                        onDragCancel = { accumulated = 0f },
-                        onDrag = { change, amount ->
-                            change.consume()
-                            accumulated += amount.y
-                            if (accumulated > 38f) {
-                                onMove(1)
-                                accumulated = 0f
-                            } else if (accumulated < -38f) {
-                                onMove(-1)
-                                accumulated = 0f
-                            }
-                        }
+            modifier = Modifier.fillMaxSize()
+                .background(Color(0xFFDEDEDE))
+                .zIndex(10f)
+        ) {
+            Column(
+                modifier = Modifier.fillMaxSize().padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+                    Text(
+                        "‹ Back",
+                        modifier = Modifier.clip(CircleShape).clickable { guideVisible = false }
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        color = Color(0xFF222222),
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Medium
                     )
                 }
-            },
-            contentAlignment = Alignment.Center
-        ) {
-            Text("⠿", color = Color(0xFF999999), fontSize = 20.sp)
-        }
-        Checkbox(
-            checked = task.completed,
-            onCheckedChange = { onComplete() },
-            enabled = !locked,
-            colors = CheckboxDefaults.colors(
-                checkedColor = Color(0xFF329B52),
-                uncheckedColor = Color(0xFF9B9B9B),
-                checkmarkColor = Color.White
-            )
-        )
-        Text(
-            text = task.text,
-            modifier = Modifier.weight(1f).padding(start = 5.dp),
-            color = if (task.completed) Color(0xFF678A70) else Color(0xFF242424),
-            textDecoration = if (task.completed) TextDecoration.LineThrough else TextDecoration.None,
-            fontSize = 14.sp
-        )
-        Box {
-            Text(
-                "⋯",
-                modifier = Modifier.size(30.dp).combinedClickable(onClick = onMenuOpen),
-                color = Color(0xFF777777),
-                fontSize = 22.sp,
-                textAlign = TextAlign.Center
-            )
-            DropdownMenu(expanded = menuOpen, onDismissRequest = onMenuClose) {
-                DropdownMenuItem(text = { Text("Edit") }, onClick = onEdit, enabled = !locked)
-                DropdownMenuItem(
-                    text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
-                    onClick = onDelete,
-                    enabled = !locked
-                )
-                DropdownMenuItem(text = { Text("Move up") }, onClick = { onMove(-1) }, enabled = !locked)
-                DropdownMenuItem(text = { Text("Move down") }, onClick = { onMove(1) }, enabled = !locked)
+                Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            "go to argonplat.com",
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                                .clickable { uriHandler.openUri("https://argonplat.com") }
+                                .padding(horizontal = 8.dp, vertical = 5.dp),
+                            color = Color(0xFF171717),
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            textDecoration = TextDecoration.Underline,
+                            textAlign = TextAlign.Center
+                        )
+                        Text(
+                            "log in using this account to view analytics and study time",
+                            modifier = Modifier.padding(start = 24.dp, top = 13.dp, end = 4.dp),
+                            color = Color(0xFF454545),
+                            fontSize = 16.sp,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
             }
         }
     }
 }
+
