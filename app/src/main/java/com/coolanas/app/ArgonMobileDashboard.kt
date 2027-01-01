@@ -187,7 +187,6 @@ fun StudyDashboardScreen(
     val sensorManager = remember(localContext) {
         localContext.getSystemService(Context.SENSOR_SERVICE) as SensorManager
     }
-    val timerDigitAlpha = remember { Animatable(1f) }
     val taskSyncMutex = remember(userId) { Mutex() }
 
     var subjects by remember(userId) {
@@ -545,7 +544,7 @@ fun StudyDashboardScreen(
         Box(Modifier.fillMaxSize()) {
             AnimatedVisibility(
                 visible = !focusMode,
-                modifier = Modifier.align(Alignment.TopEnd).padding(top = 28.dp, end = 14.dp),
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = 54.dp, end = 14.dp),
                 enter = fadeIn(tween(260)) + slideInVertically(initialOffsetY = { -12 }),
                 exit = fadeOut(tween(200)) + slideOutVertically(targetOffsetY = { -10 })
             ) {
@@ -642,19 +641,9 @@ fun StudyDashboardScreen(
                     }
                     Box(
                         modifier = Modifier
-                            .graphicsLayer { alpha = timerDigitAlpha.value }
                             .combinedClickable(
                                 onClick = {
                                     val action = if (timerRunning) "pause" else "start"
-                                    if (action == "start" && timerReady && !timerBusy) {
-                                        scope.launch {
-                                            timerDigitAlpha.snapTo(0f)
-                                            timerDigitAlpha.animateTo(
-                                                1f,
-                                                animationSpec = tween(680, easing = ArgonExponentialEaseOut)
-                                            )
-                                        }
-                                    }
                                     runStopwatchAction(action)
                                 },
                                 onLongClick = {
@@ -1044,7 +1033,7 @@ fun StudyDashboardScreen(
 
             AnimatedVisibility(
                 visible = !taskPanelExpanded && !focusMode,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 52.dp),
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 92.dp),
                 enter = fadeIn(tween(260)) + slideInVertically(initialOffsetY = { 12 }),
                 exit = fadeOut(tween(220)) + slideOutVertically(targetOffsetY = { 12 })
             ) {
@@ -1117,12 +1106,16 @@ private fun DashboardSquareButton(
 
 @Composable
 private fun TaskListMenuGlyph() {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        repeat(3) { index ->
-            Box(
-                Modifier.width(if (index == 1) 18.dp else 24.dp).height(2.dp)
-                    .clip(CircleShape).background(Color(0xFF252525))
-            )
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        repeat(3) {
+            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                repeat(3) {
+                    Box(
+                        Modifier.size(5.dp).clip(RoundedCornerShape(1.dp))
+                            .background(Color(0xFF252525))
+                    )
+                }
+            }
         }
     }
 }
