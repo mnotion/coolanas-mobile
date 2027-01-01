@@ -162,6 +162,7 @@ private fun setArgonWindowMode(activity: Activity, immersive: Boolean, landscape
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Modifier.argonPressClickable(
     onClick: () -> Unit,
