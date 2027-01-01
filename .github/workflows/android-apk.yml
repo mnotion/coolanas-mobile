@@ -61,7 +61,7 @@ jobs:
         run: |
           VERSION_CODE="$(sed -nE 's/^[[:space:]]*versionCode = ([0-9]+).*$/\1/p' app/build.gradle.kts | head -n1)"
           test -n "$VERSION_CODE"
-          APK_NAME="Argonplat v$VERSION_CODE.apk"
+          APK_NAME="argonplat v$VERSION_CODE.apk"
           cp app/build/outputs/apk/debug/app-debug.apk "$APK_NAME"
           echo "apk_name=$APK_NAME" >> "$GITHUB_OUTPUT"
           echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
@@ -116,16 +116,3 @@ jobs:
             app/build/outputs/androidTest-results/connected/debug/**
           if-no-files-found: ignore
           retention-days: 7
-      - name: Publish APK release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          VERSION_CODE="$(sed -nE 's/^[[:space:]]*versionCode = ([0-9]+).*$/\1/p' app/build.gradle.kts | head -n1)"
-          APK_NAME="Argonplat v$VERSION_CODE.apk"
-          TAG_NAME="argonplat-android-v$VERSION_CODE"
-          gh release create "$TAG_NAME" "$APK_NAME" \
-            --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" \
-            --title "Argonplat v$VERSION_CODE" \
-            --notes "Android debug APK v$VERSION_CODE built from commit $GITHUB_SHA."
-

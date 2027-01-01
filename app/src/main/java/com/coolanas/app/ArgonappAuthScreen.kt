@@ -8,9 +8,17 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -49,11 +57,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -82,8 +94,6 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.security.MessageDigest
-
-private const val ARGONAPP_AUTH_REDIRECT = "argonapp://auth-callback"
 
 @Composable
 fun ArgonappAuthScreen(
@@ -154,11 +164,11 @@ fun ArgonappAuthScreen(
             when (provider) {
                 "google" -> SupabaseClientProvider.client.auth.signInWith(
                     Google,
-                    redirectUrl = ARGONAPP_AUTH_REDIRECT
+                    redirectUrl = SupabaseClientProvider.AUTH_REDIRECT_URL
                 )
                 "discord" -> SupabaseClientProvider.client.auth.signInWith(
                     Discord,
-                    redirectUrl = ARGONAPP_AUTH_REDIRECT
+                    redirectUrl = SupabaseClientProvider.AUTH_REDIRECT_URL
                 ) {
                     // Keep Discord identities distinct from accounts that happen to
                     // share a verified email address, matching the web sign-in flow.
@@ -175,12 +185,13 @@ fun ArgonappAuthScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = viewportHeight)
-                    .padding(horizontal = 20.dp, vertical = 20.dp),
+                    .padding(horizontal = 20.dp, vertical = 20.dp)
+                    .offset(y = (-22).dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                ArgonappWordmark(fontSize = 51.sp)
-                Spacer(Modifier.height(28.dp))
+                ArgonappWordmark(fontSize = 44.sp)
+                Spacer(Modifier.height(24.dp))
 
         AuthModeSwitch(
             signUpMode = signUpMode,
@@ -194,19 +205,28 @@ fun ArgonappAuthScreen(
 
         Spacer(Modifier.height(15.dp))
 
-        AnimatedContent(
-            targetState = signUpMode,
-            transitionSpec = {
-                (fadeIn(tween(180)) + scaleIn(initialScale = 0.985f, animationSpec = tween(180))) togetherWith
-                    (fadeOut(tween(120)) + scaleOut(targetScale = 0.985f, animationSpec = tween(120)))
-            },
-            label = "argonapp-auth-card"
-        ) { isSignUp ->
+        val cardRotation by animateFloatAsState(
+            targetValue = if (signUpMode) 180f else 0f,
+            animationSpec = tween(durationMillis = 800, easing = FastOutSlowInEasing),
+            label = "argonapp-auth-card-flip"
+        )
+        val showingSignUpFace = cardRotation > 90f
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 340.dp)
+                .height(225.dp)
+                .graphicsLayer {
+                    rotationY = cardRotation + if (showingSignUpFace) 180f else 0f
+                    cameraDistance = 14f * density
+                }
+        ) {
             AuthCard(
-                signUpMode = isSignUp,
+                signUpMode = showingSignUpFace,
                 username = username,
                 password = password,
                 busy = busy,
+                modifier = Modifier.fillMaxSize(),
                 onUsernameChange = {
                     username = it.take(100)
                     statusMessage = null
@@ -230,7 +250,11 @@ fun ArgonappAuthScreen(
                 enabled = !busy,
                 onClick = { startSocial("google") }
             ) {
-                GoogleMark()
+                Image(
+                    painter = painterResource(R.drawable.google_g_logo),
+                    contentDescription = "Google",
+                    modifier = Modifier.size(24.dp)
+                )
             }
             SocialAuthButton(
                 label = "Discord",
@@ -273,11 +297,12 @@ internal fun ArgonappWordmark(
     color: Color = Color.Black
 ) {
     Row(
+        modifier = Modifier.offset(y = (-2).dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {
         Text(
-            text = "Arg",
+            text = "arg",
             color = color,
             fontSize = fontSize,
             lineHeight = fontSize,
@@ -300,78 +325,103 @@ internal fun ArgonappWordmark(
 
 @Composable
 private fun ArgonappCounterReel(fontSize: TextUnit, color: Color) {
-    var digit by remember { mutableIntStateOf(0) }
+    val reelPosition = remember { Animatable(0f) }
     val lineHeight = fontSize.value.dp
     LaunchedEffect(Unit) {
         while (true) {
-            delay(1_000L)
-            digit = (digit + 1) % 10
+            delay(420L)
+            val nextPosition = reelPosition.value + 1f
+            reelPosition.animateTo(
+                targetValue = nextPosition,
+                animationSpec = tween(durationMillis = 580, easing = FastOutSlowInEasing)
+            )
+            if (nextPosition >= 10f) reelPosition.snapTo(0f)
         }
     }
     Box(
-        modifier = Modifier.width((fontSize.value * 0.59f).dp).height(lineHeight).clipToBounds(),
-        contentAlignment = Alignment.Center
+        modifier = Modifier
+            .offset(y = (-2).dp)
+            .width((fontSize.value * 0.59f).dp)
+            .height(lineHeight)
+            .clipToBounds(),
+        contentAlignment = Alignment.TopCenter
     ) {
-        AnimatedContent(
-            targetState = digit,
-            transitionSpec = {
-                (slideInVertically(animationSpec = tween(320)) { it } + fadeIn(tween(180))) togetherWith
-                    (slideOutVertically(animationSpec = tween(320)) { -it } + fadeOut(tween(180)))
-            },
-            label = "argonplat-counter"
-        ) { value ->
-            Text(
-                text = value.toString(),
-                modifier = Modifier.fillMaxWidth(),
-                color = color,
-                fontSize = fontSize,
-                lineHeight = fontSize,
-                fontWeight = FontWeight.ExtraBold,
-                fontFamily = FontFamily.SansSerif,
-                letterSpacing = (-1.8).sp,
-                textAlign = TextAlign.Center,
-                style = TextStyle(fontFeatureSettings = "tnum")
-            )
+        Column(
+            modifier = Modifier.offset(y = (-reelPosition.value * lineHeight.value).dp)
+        ) {
+            repeat(11) { index ->
+                Text(
+                    text = (index % 10).toString(),
+                    modifier = Modifier.fillMaxWidth().height(lineHeight),
+                    color = color,
+                    fontSize = fontSize,
+                    lineHeight = lineHeight,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontFamily = FontFamily.SansSerif,
+                    letterSpacing = (-1.8).sp,
+                    textAlign = TextAlign.Center,
+                    style = TextStyle(fontFeatureSettings = "tnum")
+                )
+            }
         }
     }
 }
+
 @Composable
 private fun AuthModeSwitch(
     signUpMode: Boolean,
     enabled: Boolean,
     onToggle: (Boolean) -> Unit
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center
-    ) {
+    val thumbOffset by animateDpAsState(
+        targetValue = if (signUpMode) 30.dp else 0.dp,
+        animationSpec = tween(300, easing = FastOutSlowInEasing),
+        label = "auth-toggle-thumb"
+    )
+    val trackColor by animateColorAsState(
+        targetValue = if (signUpMode) Color(0xFF111111) else Color.White,
+        animationSpec = tween(300),
+        label = "auth-toggle-track"
+    )
+    val loginAlpha by animateFloatAsState(
+        targetValue = if (signUpMode) 0.55f else 1f,
+        animationSpec = tween(250),
+        label = "auth-login-label"
+    )
+    val signupAlpha by animateFloatAsState(
+        targetValue = if (signUpMode) 1f else 0.55f,
+        animationSpec = tween(250),
+        label = "auth-signup-label"
+    )
+
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
         Text(
             "Log in",
-            color = Color.Black,
+            color = Color.Black.copy(alpha = loginAlpha),
             fontSize = 14.sp,
             fontWeight = FontWeight.Bold,
             textDecoration = if (!signUpMode) TextDecoration.Underline else TextDecoration.None,
-            modifier = Modifier.testTag("argonapp-login-toggle").clickable(enabled = enabled) { onToggle(false) }
+            modifier = Modifier.testTag("argonapp-login-toggle")
+                .clickable(enabled = enabled) { onToggle(false) }
         )
         Spacer(Modifier.width(15.dp))
         Box(
-            modifier = Modifier
-                .width(50.dp)
-                .height(23.dp)
+            modifier = Modifier.width(50.dp).height(23.dp)
                 .clickable(enabled = enabled) { onToggle(!signUpMode) },
             contentAlignment = Alignment.CenterStart
         ) {
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(17.dp)
-                    .padding(end = 1.dp)
-                    .background(Color.White, RoundedCornerShape(5.dp))
+                modifier = Modifier.offset(x = 4.dp, y = 4.dp)
+                    .width(50.dp).height(17.dp)
+                    .background(Color(0xFF111111), RoundedCornerShape(5.dp))
+            )
+            Box(
+                modifier = Modifier.width(50.dp).height(20.dp)
+                    .background(trackColor, RoundedCornerShape(5.dp))
                     .border(1.5.dp, Color.Black, RoundedCornerShape(5.dp))
             )
             Box(
-                modifier = Modifier
-                    .offset(x = if (signUpMode) 28.dp else 0.dp)
+                modifier = Modifier.offset(x = thumbOffset, y = (-2).dp)
                     .size(width = 22.dp, height = 22.dp)
                     .background(Color.White, RoundedCornerShape(5.dp))
                     .border(1.5.dp, Color.Black, RoundedCornerShape(5.dp))
@@ -380,11 +430,12 @@ private fun AuthModeSwitch(
         Spacer(Modifier.width(15.dp))
         Text(
             "Sign up",
-            color = Color.Black,
+            color = Color.Black.copy(alpha = signupAlpha),
             fontSize = 14.sp,
             fontWeight = FontWeight.Bold,
             textDecoration = if (signUpMode) TextDecoration.Underline else TextDecoration.None,
-            modifier = Modifier.testTag("argonapp-signup-toggle").clickable(enabled = enabled) { onToggle(true) }
+            modifier = Modifier.testTag("argonapp-signup-toggle")
+                .clickable(enabled = enabled) { onToggle(true) }
         )
     }
 }
@@ -395,13 +446,14 @@ private fun AuthCard(
     username: String,
     password: String,
     busy: Boolean,
+    modifier: Modifier = Modifier,
     onUsernameChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
     onSubmit: () -> Unit
 ) {
     val cardShape = RoundedCornerShape(6.dp)
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .widthIn(max = 340.dp)
             .heightIn(min = 225.dp)
@@ -476,24 +528,17 @@ private fun AuthTextField(
     onValueChange: (String) -> Unit,
     onDone: () -> Unit = {}
 ) {
+    var focused by remember { mutableStateOf(false) }
+    val edgeColor = if (focused) Color(0xFF666666) else Color(0xFF111111)
     val shape = RoundedCornerShape(6.dp)
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(43.dp)
-    ) {
+    Box(modifier = Modifier.fillMaxWidth().height(43.dp)) {
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(start = 4.dp, top = 4.dp)
-                .background(Color(0xFF111111), shape)
+            modifier = Modifier.fillMaxSize().padding(start = 4.dp, top = 4.dp)
+                .background(edgeColor, shape)
         )
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.White, shape)
-                .border(1.5.dp, Color(0xFF111111), shape)
-                .padding(horizontal = 10.dp),
+            modifier = Modifier.fillMaxSize().background(Color.White, shape)
+                .border(1.5.dp, edgeColor, shape).padding(horizontal = 10.dp),
             contentAlignment = Alignment.CenterStart
         ) {
             if (value.isEmpty()) {
@@ -520,7 +565,7 @@ private fun AuthTextField(
                     imeAction = imeAction
                 ),
                 keyboardActions = KeyboardActions(onDone = { onDone() }),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }
             )
         }
     }
@@ -533,31 +578,36 @@ private fun ShadowButton(
     onClick: () -> Unit
 ) {
     val shape = RoundedCornerShape(5.dp)
-    Box(
-        modifier = Modifier
-            .width(132.dp)
-            .height(42.dp)
-    ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val shadowInset by animateDpAsState(
+        targetValue = if (pressed) 0.dp else 4.dp,
+        animationSpec = tween(110),
+        label = "auth-button-shadow"
+    )
+    val pressOffset by animateDpAsState(
+        targetValue = if (pressed) 3.dp else 0.dp,
+        animationSpec = tween(110),
+        label = "auth-button-press"
+    )
+    Box(modifier = Modifier.width(132.dp).height(42.dp)) {
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(start = 4.dp, top = 4.dp)
+            modifier = Modifier.fillMaxSize().padding(start = shadowInset, top = shadowInset)
                 .background(Color(0xFF111111), shape)
         )
         Box(
-            modifier = Modifier
-                .fillMaxSize()
+            modifier = Modifier.fillMaxSize().offset(x = pressOffset, y = pressOffset)
                 .background(Color.White, shape)
                 .border(1.5.dp, Color(0xFF111111), shape)
-                .clickable(enabled = enabled, onClick = onClick),
+                .clickable(
+                    enabled = enabled,
+                    interactionSource = interactionSource,
+                    indication = null,
+                    onClick = onClick
+                ),
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = text,
-                color = Color.Black,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold
-            )
+            Text(text = text, color = Color.Black, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -583,28 +633,6 @@ private fun SocialAuthButton(
     }
 }
 
-@Composable
-private fun GoogleMark() {
-    Canvas(Modifier.size(24.dp)) {
-        val strokeWidth = size.minDimension * 0.18f
-        val inset = strokeWidth / 2f
-        val bounds = androidx.compose.ui.geometry.Offset(inset, inset)
-        val diameter = androidx.compose.ui.geometry.Size(size.width - strokeWidth, size.height - strokeWidth)
-        val style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
-        // White gaps keep the Google colours visually separate.
-        drawArc(Color(0xFF4285F4), -42f, 76f, false, bounds, diameter, style = style)
-        drawArc(Color(0xFF34A853), 52f, 76f, false, bounds, diameter, style = style)
-        drawArc(Color(0xFFFBBC05), 140f, 70f, false, bounds, diameter, style = style)
-        drawArc(Color(0xFFEA4335), 220f, 90f, false, bounds, diameter, style = style)
-        drawLine(
-            Color(0xFF4285F4),
-            androidx.compose.ui.geometry.Offset(size.width * 0.51f, size.height * 0.50f),
-            androidx.compose.ui.geometry.Offset(size.width * 0.94f, size.height * 0.50f),
-            strokeWidth,
-            cap = StrokeCap.Butt
-        )
-    }
-}
 @Composable
 private fun DiscordMark() {
     Canvas(Modifier.size(24.dp)) {

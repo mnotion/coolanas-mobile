@@ -8,6 +8,7 @@ import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
+import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -29,6 +31,7 @@ import io.github.jan.supabase.annotations.SupabaseExperimental
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.handleDeeplinks
 import io.github.jan.supabase.auth.status.SessionStatus
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -64,8 +67,19 @@ class MainActivity : ComponentActivity() {
             var profileLoadError by remember { mutableStateOf<String?>(null) }
             var usernameRefresh by remember { mutableIntStateOf(0) }
             var authError by remember { mutableStateOf<String?>(null) }
+            var authSessionReady by remember { mutableStateOf(false) }
             var syncTrigger by remember { mutableIntStateOf(0) }
             val scope = rememberCoroutineScope()
+            SideEffect {
+                val systemBarColor = if (authSessionReady) android.graphics.Color.WHITE else android.graphics.Color.BLACK
+                window.statusBarColor = systemBarColor
+                window.navigationBarColor = systemBarColor
+                window.decorView.systemUiVisibility = if (authSessionReady) {
+                    View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+                } else {
+                    0
+                }
+            }
             val notificationPermissionLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.RequestPermission(),
                 onResult = { }
@@ -97,6 +111,7 @@ class MainActivity : ComponentActivity() {
                         SupabaseClientProvider.client.auth.sessionStatus.collect { status ->
                             when (status) {
                                 is SessionStatus.Authenticated -> {
+                                    authSessionReady = true
                                     val user = status.session.user
                                     val userId = user?.id
                                     val metadata = user?.userMetadata
@@ -130,6 +145,7 @@ class MainActivity : ComponentActivity() {
                                 }
 
                                 is SessionStatus.NotAuthenticated -> {
+                                    authSessionReady = true
                                     authenticatedUserId = null
                                     profileUsername = null
                                     profileLoading = false
@@ -145,10 +161,18 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     } catch (error: Exception) {
+                        authSessionReady = true
                         reportAuthError(
-                            "Could not read login state: \${error.message ?: error::class.java.simpleName}",
+                            "Could not read login state: ${error.message ?: error::class.java.simpleName}",
                             error
                         )
+                    }
+                }
+
+                LaunchedEffect(authSessionReady) {
+                    if (!authSessionReady) {
+                        delay(2_500L)
+                        authSessionReady = true
                     }
                 }
 
@@ -172,8 +196,9 @@ class MainActivity : ComponentActivity() {
                     color = MaterialTheme.colorScheme.background
                 ) {
                     val userId = authenticatedUserId
-                    if (userId != null) {
-                        when {
+                    when {
+                        !authSessionReady -> ArgonappLaunchScreen()
+                        userId != null -> when {
                             profileLoading -> ArgonappProfileLoadingScreen()
                             profileLoadError != null -> ArgonappProfileLoadingScreen(
                                 message = profileLoadError,
@@ -203,8 +228,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             )
                         }
-                    } else {
-                        ArgonappAuthScreen(
+                        else -> ArgonappAuthScreen(
                             externalError = authError,
                             onDismissExternalError = { authError = null }
                         )
@@ -267,6 +291,14 @@ class MainActivity : ComponentActivity() {
 
     @OptIn(SupabaseExperimental::class)
     private fun handleAuthDeeplink(callbackIntent: Intent) {
+        val callbackUri = callbackIntent.data ?: return
+        if (
+            callbackIntent.action != Intent.ACTION_VIEW ||
+            callbackUri.scheme != SupabaseClientProvider.AUTH_REDIRECT_SCHEME ||
+            callbackUri.host != SupabaseClientProvider.AUTH_REDIRECT_HOST
+        ) return
+
+        Log.d(LOG_TAG, "Received Supabase OAuth deep link for ${callbackUri.scheme}://${callbackUri.host}.")
         try {
             SupabaseClientProvider.client.handleDeeplinks(
                 callbackIntent,

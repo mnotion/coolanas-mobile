@@ -9,14 +9,18 @@ import io.github.jan.supabase.realtime.Realtime
 import io.github.jan.supabase.storage.Storage
 
 object SupabaseClientProvider {
+    const val AUTH_REDIRECT_SCHEME = "argonapp"
+    const val AUTH_REDIRECT_HOST = "auth-callback"
+    const val AUTH_REDIRECT_URL = "$AUTH_REDIRECT_SCHEME://$AUTH_REDIRECT_HOST"
+
     val client = createSupabaseClient(
         supabaseUrl = BuildConfig.SUPABASE_URL,
         supabaseKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY,
     ) {
         install(Auth) {
             flowType = FlowType.PKCE
-            scheme = "argonapp"
-            host = "auth-callback"
+            scheme = AUTH_REDIRECT_SCHEME
+            host = AUTH_REDIRECT_HOST
         }
         install(Functions)
         install(Postgrest)
