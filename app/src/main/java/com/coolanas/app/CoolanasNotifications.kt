@@ -7,11 +7,13 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.SystemClock
+import android.widget.RemoteViews
 import android.Manifest
 import android.content.pm.PackageManager
 
 object ArgonappNotifications {
-    const val TIMER_CHANNEL = "coolanas_timer"
+    const val TIMER_CHANNEL = "coolanas_timer_priority_v2"
     const val TIMER_NOTIFICATION_ID = 4101
 
     fun createChannels(context: Context) {
@@ -21,13 +23,32 @@ object ArgonappNotifications {
             NotificationChannel(
                 TIMER_CHANNEL,
                 "Study timer",
-                NotificationManager.IMPORTANCE_LOW
+                NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "Shows the elapsed time while your Argonapp stopwatch is running."
+                description = "Live study stopwatch with elapsed time and subject."
                 setShowBadge(false)
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                setSound(null, null)
+                enableVibration(false)
+                enableLights(true)
+                lightColor = 0xFFB29D4A.toInt()
             }
         )
+    }
+
+    fun timerRemoteViews(context: Context, elapsedMs: Long, subject: String): RemoteViews {
+        return RemoteViews(context.packageName, R.layout.notification_timer).apply {
+            setChronometer(
+                R.id.timer_notification_clock,
+                SystemClock.elapsedRealtime() - elapsedMs.coerceAtLeast(0L),
+                "%s",
+                true
+            )
+            setTextViewText(
+                R.id.timer_notification_subject,
+                if (subject.isBlank()) "studying" else subject
+            )
+        }
     }
 
     fun notificationsAllowed(context: Context): Boolean {
@@ -49,18 +70,22 @@ object ArgonappNotifications {
             openApp,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val remoteViews = timerRemoteViews(context, elapsedMs, subject)
         val notification = Notification.Builder(context, TIMER_CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_timer)
-            .setContentTitle("Argonapp · Study timer")
-            .setContentText(if (subject.isBlank()) "Studying" else "Studying · $subject")
-            .setWhen(System.currentTimeMillis() - elapsedMs.coerceAtLeast(0L))
-            .setUsesChronometer(true)
-            .setShowWhen(true)
+            .setContentTitle(if (subject.isBlank()) "Studying" else "· $subject")
+            .setContentText("")
+            .setCustomContentView(remoteViews)
+            .setCustomBigContentView(remoteViews)
+            .setStyle(Notification.DecoratedCustomViewStyle())
+            .setShowWhen(false)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .setPriority(Notification.PRIORITY_MAX)
             .setContentIntent(pending)
-            .setCategory("stopwatch")
-            .setColor(0xFF9B82C7.toInt())
+            .setCategory(Notification.CATEGORY_STOPWATCH)
+            .setColor(0xFFB29D4A.toInt())
+            .setColorized(true)
             .build()
         context.getSystemService(NotificationManager::class.java)
             .notify(TIMER_NOTIFICATION_ID, notification)
