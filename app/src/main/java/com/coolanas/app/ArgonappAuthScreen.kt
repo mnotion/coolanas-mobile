@@ -169,11 +169,12 @@ fun ArgonappAuthScreen(
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.White)) {
+        val viewportHeight = maxHeight
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = maxHeight)
+                    .heightIn(min = viewportHeight)
                     .padding(horizontal = 20.dp, vertical = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
