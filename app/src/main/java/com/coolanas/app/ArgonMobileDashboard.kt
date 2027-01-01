@@ -370,11 +370,13 @@ fun StudyDashboardScreen(
                 }
 
                 if (effectiveAction == "start") {
-                    timerStartAlpha.snapTo(0f)
-                    timerStartAlpha.animateTo(
-                        1f,
-                        animationSpec = tween(720, easing = ArgonExponentialEaseOut)
-                    )
+                    scope.launch {
+                        timerStartAlpha.snapTo(0f)
+                        timerStartAlpha.animateTo(
+                            1f,
+                            animationSpec = tween(720, easing = ArgonExponentialEaseOut)
+                        )
+                    }
                 }
 
                 val result = withContext(Dispatchers.IO) {
