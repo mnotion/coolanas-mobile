@@ -4,6 +4,10 @@ import androidx.activity.compose.BackHandler
 
 import android.app.Activity
 import android.content.Context
+import android.content.BroadcastReceiver
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
 import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.hardware.Sensor
@@ -96,8 +100,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
@@ -277,7 +279,6 @@ fun StudyDashboardScreen(
         localContext.getSystemService(Context.SENSOR_SERVICE) as SensorManager
     }
     val timerStartAlpha = remember { Animatable(1f) }
-    val timerActionMutex = remember(userId) { Mutex() }
     val focusPreferences = remember(userId) {
         appContext.getSharedPreferences("argon_dashboard_preferences", Context.MODE_PRIVATE)
     }
@@ -293,8 +294,12 @@ fun StudyDashboardScreen(
     }
     var now by remember(userId) { mutableLongStateOf(System.currentTimeMillis()) }
     var timerReady by remember(userId) { mutableStateOf(false) }
-    var timerActionVersion by remember(userId) { mutableIntStateOf(0) }
-    var timerActionsPending by remember(userId) { mutableIntStateOf(0) }
+    var timerActionVersion by remember(userId) {
+        mutableIntStateOf(repository.stopwatchActionVersion(userId))
+    }
+    var timerActionsPending by remember(userId) {
+        mutableIntStateOf(if (repository.hasPendingStopwatchAction(userId)) 1 else 0)
+    }
     var resetFeedback by remember(userId) { mutableStateOf(false) }
     var statusMessage by remember(userId) { mutableStateOf<String?>(null) }
     var avatar by remember(userId) { mutableStateOf<Bitmap?>(null) }
@@ -394,35 +399,31 @@ fun StudyDashboardScreen(
     fun runStopwatchAction(action: String) {
         if (action !in setOf("toggle", "start", "pause", "reset")) return
 
-        // Resolve the tap from the displayed state. Never fetch server state on
-        // this path: the timer responds locally and synchronises in the background.
-        val effectiveAction = when (action) {
-            "toggle" -> if (timer.startedAtMs != null) "pause" else "start"
-            else -> action
-        }
-        val subjectForAction = selectedSubject
-        if (effectiveAction == "start" && subjectForAction.isNullOrBlank()) {
+        // The dashboard and notification use this same persisted action preparation
+        // and enqueue the same ordered worker for the same account RPC.
+        val prepared = repository.prepareStopwatchAction(
+            userId = userId,
+            requestedAction = action,
+            selectedSubjectOverride = selectedSubject
+        )
+        if (prepared == null) {
             statusMessage = "Select a subject before starting your study session."
             return
         }
 
-        val actionTimeMs = System.currentTimeMillis() + clockOffsetMs
-        val optimisticState = argonOptimisticTimerState(
-            current = timer,
-            action = effectiveAction,
-            actionTimeMs = actionTimeMs,
-            subject = subjectForAction
-        )
-
-        timer = optimisticState
+        timer = prepared.timer
         timerReady = true
         statusMessage = null
-        timerActionVersion += 1
-        val requestVersion = timerActionVersion
-        timerActionsPending += 1
-        updateArgonTimerNotification(appContext, optimisticState, clockOffsetMs, subjectForAction)
+        timerActionVersion = prepared.version
+        timerActionsPending = 1
+        updateArgonTimerNotification(
+            appContext,
+            prepared.timer,
+            repository.cachedServerClockOffsetMs(userId),
+            prepared.subject
+        )
 
-        if (effectiveAction == "start") {
+        if (prepared.action == "start") {
             focusModeActive = focusModeEnabled
             scope.launch {
                 timerStartAlpha.snapTo(0f)
@@ -433,55 +434,44 @@ fun StudyDashboardScreen(
             }
         }
 
-        scope.launch {
-            var shouldSyncPending = false
-            try {
-                // Serialise writes so rapid taps reach the server in the same
-                // order they changed the local timer. Taps never wait for this.
-                timerActionMutex.withLock {
-                    try {
-                        val result = withContext(Dispatchers.IO) {
-                            repository.accountStopwatchAction(userId, effectiveAction, subjectForAction)
-                        }
-                        clockOffsetMs = result.serverClockOffsetMs
-                        timerReady = true
+        TimerNotificationActionWorker.enqueue(appContext, userId, prepared)
+    }
 
-                        // A late response must not overwrite a newer optimistic tap.
-                        if (requestVersion == timerActionVersion) {
-                            timer = result.timer
-                            updateArgonTimerNotification(
-                                appContext, result.timer, result.serverClockOffsetMs, subjectForAction
-                            )
-                        }
-                        shouldSyncPending = effectiveAction == "pause" || effectiveAction == "reset"
-                    } catch (error: Exception) {
-                        val refreshed = runCatching {
-                            withContext(Dispatchers.IO) {
-                                repository.accountStopwatchAction(userId, "get", subjectForAction)
-                            }
-                        }.getOrNull()
+    DisposableEffect(userId) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent?) {
+                if (intent?.getStringExtra(TimerNotificationActionWorker.KEY_USER_ID) != userId) return
+                val nextVersion = intent.getIntExtra(
+                    TimerNotificationActionWorker.KEY_VERSION,
+                    repository.stopwatchActionVersion(userId)
+                )
+                if (nextVersion < timerActionVersion) return
 
-                        if (requestVersion == timerActionVersion) {
-                            if (refreshed != null) {
-                                timer = refreshed.timer
-                                clockOffsetMs = refreshed.serverClockOffsetMs
-                                timerReady = true
-                                updateArgonTimerNotification(
-                                    appContext, refreshed.timer,
-                                    refreshed.serverClockOffsetMs, subjectForAction
-                                )
-                            }
-                            statusMessage = error.message ?: "The stopwatch could not be synchronised."
-                        }
-                    }
+                timerActionVersion = nextVersion
+                timer = repository.timerState(userId)
+                clockOffsetMs = repository.cachedServerClockOffsetMs(userId)
+                timerReady = true
+                timerActionsPending = if (repository.hasPendingStopwatchAction(userId)) 1 else 0
+                updateArgonTimerNotification(
+                    appContext,
+                    timer,
+                    clockOffsetMs,
+                    timer.runningSubject ?: timer.selectedSubject ?: selectedSubject
+                )
+                if (timer.startedAtMs != null && focusModeEnabled) {
+                    focusModeActive = true
                 }
-
-                if (shouldSyncPending) {
-                    withContext(Dispatchers.IO) { repository.syncPending(userId) }
-                }
-            } finally {
-                timerActionsPending = (timerActionsPending - 1).coerceAtLeast(0)
             }
+        }
+        val filter = IntentFilter(TimerNotificationActionWorker.ACTION_TIMER_STATE_CHANGED)
+        if (Build.VERSION.SDK_INT >= 33) {
+            localContext.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            localContext.registerReceiver(receiver, filter)
+        }
+        onDispose {
+            runCatching { localContext.unregisterReceiver(receiver) }
         }
     }
 

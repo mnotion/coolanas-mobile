@@ -146,6 +146,14 @@ data class AccountStopwatchActionResult(
     val previousStartedAtMs: Long?
 )
 
+data class PreparedStopwatchAction(
+    val action: String,
+    val subject: String?,
+    val timer: StudyTimerState,
+    val version: Int
+)
+
+
 @Serializable
 private data class AccountStopwatchTerminalRow(
     @SerialName("elapsed_ms") val elapsedMs: Long,
@@ -208,32 +216,46 @@ class StudySyncManager(context: Context) {
     fun pendingLocalNotificationTimerAction(userId: String): String? =
         preferences.getString(notificationPendingActionKey(userId), null)
 
-    fun applyLocalNotificationTimerAction(userId: String, action: String): Int = synchronized(accountStateLock) {
-        require(action in setOf("start", "pause", "reset")) { "Unsupported stopwatch action." }
-        val current = timerState(userId)
-        val nowMs = System.currentTimeMillis() + cachedServerClockOffsetMs(userId)
-        val next = when (action) {
-            "start" -> current.copy(
-                startedAtMs = nowMs,
-                runningSubject = current.runningSubject ?: current.selectedSubject
-            )
-            "pause" -> current.copy(
-                elapsedMs = current.elapsedAt(nowMs),
-                startedAtMs = null,
-                runningSubject = null
-            )
-            "reset" -> current.copy(
-                elapsedMs = 0L,
-                startedAtMs = null,
-                runningSubject = null
-            )
-            else -> current
+    fun stopwatchActionVersion(userId: String): Int =
+        preferences.getInt(notificationActionVersionKey(userId), 0)
+
+    fun hasPendingStopwatchAction(userId: String): Boolean =
+        preferences.contains(notificationPendingActionKey(userId))
+
+    /**
+     * The single optimistic state transition used by both the dashboard and notification actions.
+     * "toggle" is resolved against the same cached timer state in either entry point.
+     */
+    fun prepareStopwatchAction(
+        userId: String,
+        requestedAction: String,
+        selectedSubjectOverride: String? = null
+    ): PreparedStopwatchAction? = synchronized(accountStateLock) {
+        require(requestedAction in setOf("toggle", "start", "pause", "reset")) {
+            "Unsupported stopwatch action."
         }
+        val current = timerState(userId)
+        val effectiveAction = when (requestedAction) {
+            "toggle" -> if (current.startedAtMs != null) "pause" else "start"
+            else -> requestedAction
+        }
+        val subject = selectedSubjectOverride?.takeIf { it.isNotBlank() }
+            ?: current.runningSubject
+            ?: current.selectedSubject
+        if (effectiveAction == "start" && subject.isNullOrBlank()) return@synchronized null
+
+        val actionTimeMs = System.currentTimeMillis() + cachedServerClockOffsetMs(userId)
+        val next = argonOptimisticTimerState(
+            current = current,
+            action = effectiveAction,
+            actionTimeMs = actionTimeMs,
+            subject = subject
+        )
         val version = preferences.getInt(notificationActionVersionKey(userId), 0) + 1
         val editor = preferences.edit()
             .putLong(terminalElapsedKey(userId), next.elapsedMs.coerceAtLeast(0L))
             .putInt(notificationActionVersionKey(userId), version)
-            .putString(notificationPendingActionKey(userId), action)
+            .putString(notificationPendingActionKey(userId), effectiveAction)
             .putLong(notificationPendingElapsedKey(userId), next.elapsedMs.coerceAtLeast(0L))
         if (next.startedAtMs != null) {
             editor.putLong(terminalStartedKey(userId), next.startedAtMs)
@@ -249,9 +271,8 @@ class StudySyncManager(context: Context) {
             editor.remove(runningSubjectKey(userId))
                 .remove(notificationPendingSubjectKey(userId))
         }
-        // apply() updates the in-process cache immediately without blocking the receiver on disk I/O.
         editor.apply()
-        version
+        PreparedStopwatchAction(effectiveAction, subject, next, version)
     }
 
     fun reconcileLocalNotificationTimerAction(userId: String, completedVersion: Int): Boolean =
