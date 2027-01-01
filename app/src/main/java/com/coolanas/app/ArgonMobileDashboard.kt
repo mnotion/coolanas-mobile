@@ -669,9 +669,7 @@ fun StudyDashboardScreen(
                 exit = fadeOut(tween(180))
             ) {
                 Column(
-                    modifier = if (focusMode) Modifier else Modifier.animateContentSize(
-                        animationSpec = tween(420, easing = FastOutSlowInEasing)
-                    ),
+                    modifier = Modifier,
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
