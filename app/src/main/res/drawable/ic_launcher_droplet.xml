@@ -4,7 +4,13 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M54,15 C47,26 34,43 29,57 C23,74 34,93 54,93 C74,93 85,74 79,57 C74,43 61,26 54,15 Z" />
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="0.48"
+        android:scaleY="0.48">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M54,15 C47,26 34,43 29,57 C23,74 34,93 54,93 C74,93 85,74 79,57 C74,43 61,26 54,15 Z" />
+    </group>
 </vector>
