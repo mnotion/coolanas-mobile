@@ -842,7 +842,9 @@ fun StudyDashboardScreen(
                                 }
                             }
                         }
-                    }                    AnimatedVisibility(
+                    }
+
+                    AnimatedVisibility(
                         visible = focusMode && !activeSubject.isNullOrBlank(),
                         enter = fadeIn(tween(220)),
                         exit = fadeOut(tween(160))
