@@ -112,6 +112,22 @@ private val ArgonSubjectPalette = listOf(
     Color(0xFFF0CCE8)
 )
 
+internal fun argonOptimisticTimerState(
+    current: StudyTimerState,
+    action: String,
+    actionTimeMs: Long,
+    subject: String?
+): StudyTimerState = when (action) {
+    "start" -> current.copy(startedAtMs = actionTimeMs, runningSubject = subject)
+    "pause" -> current.copy(
+        elapsedMs = current.elapsedAt(actionTimeMs),
+        startedAtMs = null,
+        runningSubject = null
+    )
+    "reset" -> current.copy(elapsedMs = 0L, startedAtMs = null, runningSubject = null)
+    else -> throw IllegalArgumentException("Unsupported optimistic stopwatch action.")
+}
+
 private fun argonFormatTime(milliseconds: Long): String {
     val total = (milliseconds.coerceAtLeast(0L) / 1000L)
     val hours = total / 3600L
@@ -313,24 +329,12 @@ fun StudyDashboardScreen(
         }
 
         val actionTimeMs = System.currentTimeMillis() + clockOffsetMs
-        val previous = timer
-        val optimisticState = when (effectiveAction) {
-            "start" -> previous.copy(
-                startedAtMs = actionTimeMs,
-                runningSubject = subjectForAction
-            )
-            "pause" -> previous.copy(
-                elapsedMs = previous.elapsedAt(actionTimeMs),
-                startedAtMs = null,
-                runningSubject = null
-            )
-            "reset" -> previous.copy(
-                elapsedMs = 0L,
-                startedAtMs = null,
-                runningSubject = null
-            )
-            else -> previous
-        }
+        val optimisticState = argonOptimisticTimerState(
+            current = timer,
+            action = effectiveAction,
+            actionTimeMs = actionTimeMs,
+            subject = subjectForAction
+        )
 
         timer = optimisticState
         timerReady = true
