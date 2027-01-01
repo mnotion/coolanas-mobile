@@ -317,6 +317,7 @@ fun StudyDashboardScreen(
     DisposableEffect(hostActivity) {
         onDispose { hostActivity?.let { setArgonWindowMode(it, immersive = false, landscape = false) } }
     }
+    BackHandler(enabled = profileMenu) { profileMenu = false }
     BackHandler(enabled = guideVisible) { guideVisible = false }
     BackHandler(enabled = focusModeActive && !guideVisible) { focusModeActive = false }
 
@@ -1041,7 +1042,7 @@ fun StudyDashboardScreen(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
                     Text(
                         "‹ Back",
-                        modifier = Modifier.clip(CircleShape).clickable { guideVisible = false }
+                        modifier = Modifier.clip(CircleShape).argonPressClickable(onClick = { guideVisible = false })
                             .padding(horizontal = 12.dp, vertical = 9.dp),
                         color = Color(0xFF222222),
                         fontSize = 16.sp,
@@ -1056,7 +1057,7 @@ fun StudyDashboardScreen(
                         Text(
                             "go to argonplat.com",
                             modifier = Modifier.clip(RoundedCornerShape(8.dp))
-                                .clickable { uriHandler.openUri("https://argonplat.com") }
+                                .argonPressClickable(onClick = { uriHandler.openUri("https://argonplat.com") }, pressedScale = 0.98f)
                                 .padding(horizontal = 8.dp, vertical = 5.dp),
                             color = Color(0xFF171717),
                             fontSize = 22.sp,
