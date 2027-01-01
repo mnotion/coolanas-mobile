@@ -304,14 +304,14 @@ class MainActivity : ComponentActivity() {
                 callbackIntent,
                 onError = { error ->
                     reportAuthError(
-                        "Authentication callback failed: \${error.message ?: error::class.java.simpleName}",
+                        "Authentication callback failed: ${error.message ?: error::class.java.simpleName}",
                         error
                     )
                 }
             )
         } catch (error: Exception) {
             reportAuthError(
-                "Authentication callback failed: \${error.message ?: error::class.java.simpleName}",
+                "Authentication callback failed: ${error.message ?: error::class.java.simpleName}",
                 error
             )
         }
