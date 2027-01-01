@@ -143,7 +143,9 @@ private fun setArgonWindowMode(activity: Activity, immersive: Boolean, landscape
         View.SYSTEM_UI_FLAG_FULLSCREEN or
             View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
             View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
-            View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+            View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+            View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
     } else {
         View.SYSTEM_UI_FLAG_VISIBLE
     }
@@ -188,6 +190,7 @@ fun StudyDashboardScreen(
         localContext.getSystemService(Context.SENSOR_SERVICE) as SensorManager
     }
     val taskSyncMutex = remember(userId) { Mutex() }
+    val timerStartAlpha = remember { Animatable(1f) }
 
     var subjects by remember(userId) {
         mutableStateOf(repository.cachedSubjects(userId) ?: StudySyncManager.defaultSubjects)
@@ -338,48 +341,63 @@ fun StudyDashboardScreen(
     }
 
     fun runStopwatchAction(action: String) {
-        if (!timerReady || timerBusy) return
-        if (action == "start" && selectedSubject.isNullOrBlank()) {
-            statusMessage = "Select a subject before starting your study session."
-            return
-        }
+        if (timerBusy || action !in setOf("toggle", "start", "pause", "reset")) return
         val previous = timer
-        val estimatedServerNow = System.currentTimeMillis() + clockOffsetMs
-        val optimistic = when (action) {
-            "start" -> previous.copy(
-                startedAtMs = previous.startedAtMs ?: estimatedServerNow,
-                runningSubject = selectedSubject ?: previous.runningSubject
-            )
-            "pause" -> previous.copy(
-                elapsedMs = previous.elapsedAt(estimatedServerNow),
-                startedAtMs = null,
-                runningSubject = null
-            )
-            "reset" -> previous.copy(
-                elapsedMs = 0L,
-                startedAtMs = null,
-                runningSubject = null
-            )
-            else -> previous
-        }
-        timer = optimistic
-        updateArgonTimerNotification(appContext, optimistic, clockOffsetMs, selectedSubject)
         timerBusy = true
         statusMessage = null
         scope.launch {
             try {
+                var authoritativeState: AccountStopwatchActionResult? = null
+                if (action == "toggle") {
+                    authoritativeState = withContext(Dispatchers.IO) {
+                        repository.accountStopwatchAction(userId, "get", selectedSubject)
+                    }
+                    timer = authoritativeState.timer
+                    clockOffsetMs = authoritativeState.serverClockOffsetMs
+                    updateArgonTimerNotification(
+                        appContext, authoritativeState.timer,
+                        authoritativeState.serverClockOffsetMs, selectedSubject
+                    )
+                }
+
+                val effectiveAction = if (action == "toggle") {
+                    if (authoritativeState?.timer?.startedAtMs != null) "pause" else "start"
+                } else action
+
+                if (effectiveAction == "start" && selectedSubject.isNullOrBlank()) {
+                    statusMessage = "Select a subject before starting your study session."
+                    return@launch
+                }
+
                 val result = withContext(Dispatchers.IO) {
-                    repository.accountStopwatchAction(userId, action, selectedSubject)
+                    repository.accountStopwatchAction(userId, effectiveAction, selectedSubject)
                 }
                 timer = result.timer
                 clockOffsetMs = result.serverClockOffsetMs
-                updateArgonTimerNotification(appContext, result.timer, result.serverClockOffsetMs, selectedSubject)
-                if (action == "pause" || action == "reset") {
+                timerReady = true
+                updateArgonTimerNotification(
+                    appContext, result.timer, result.serverClockOffsetMs, selectedSubject
+                )
+                if (effectiveAction == "pause" || effectiveAction == "reset") {
                     withContext(Dispatchers.IO) { repository.syncPending(userId) }
                 }
             } catch (error: Exception) {
-                timer = previous
-                updateArgonTimerNotification(appContext, previous, clockOffsetMs, selectedSubject)
+                val refreshed = runCatching {
+                    withContext(Dispatchers.IO) {
+                        repository.accountStopwatchAction(userId, "get", selectedSubject)
+                    }
+                }.getOrNull()
+                if (refreshed != null) {
+                    timer = refreshed.timer
+                    clockOffsetMs = refreshed.serverClockOffsetMs
+                    timerReady = true
+                    updateArgonTimerNotification(
+                        appContext, refreshed.timer, refreshed.serverClockOffsetMs, selectedSubject
+                    )
+                } else {
+                    timer = previous
+                    updateArgonTimerNotification(appContext, previous, clockOffsetMs, selectedSubject)
+                }
                 statusMessage = error.message ?: "The stopwatch could not be synchronised."
             } finally {
                 timerBusy = false
@@ -544,7 +562,7 @@ fun StudyDashboardScreen(
         Box(Modifier.fillMaxSize()) {
             AnimatedVisibility(
                 visible = !focusMode,
-                modifier = Modifier.align(Alignment.TopEnd).padding(top = 54.dp, end = 14.dp),
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = 60.dp, end = 14.dp),
                 enter = fadeIn(tween(260)) + slideInVertically(initialOffsetY = { -12 }),
                 exit = fadeOut(tween(200)) + slideOutVertically(targetOffsetY = { -10 })
             ) {
@@ -643,8 +661,16 @@ fun StudyDashboardScreen(
                         modifier = Modifier
                             .combinedClickable(
                                 onClick = {
-                                    val action = if (timerRunning) "pause" else "start"
-                                    runStopwatchAction(action)
+                                    if (!timerRunning) {
+                                        scope.launch {
+                                            timerStartAlpha.snapTo(0f)
+                                            timerStartAlpha.animateTo(
+                                                1f,
+                                                animationSpec = tween(720, easing = ArgonExponentialEaseOut)
+                                            )
+                                        }
+                                    }
+                                    runStopwatchAction("toggle")
                                 },
                                 onLongClick = {
                                     if (timerPaused) runStopwatchAction("reset")
@@ -675,6 +701,7 @@ fun StudyDashboardScreen(
                                         label = "argon-stopwatch-digit-$index"
                                     ) { digit ->
                                         Text(
+                                            modifier = Modifier.graphicsLayer { alpha = timerStartAlpha.value },
                                             text = digit.toString(),
                                             color = primaryText,
                                             fontSize = timerFontSize,
