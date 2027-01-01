@@ -343,26 +343,26 @@ fun StudyDashboardScreen(
     fun runStopwatchAction(action: String) {
         if (timerBusy || action !in setOf("toggle", "start", "pause", "reset")) return
         val previous = timer
+        val requestedToggleAction = if (previous.startedAtMs != null) "pause" else "start"
         timerBusy = true
         statusMessage = null
         scope.launch {
             try {
-                var authoritativeState: AccountStopwatchActionResult? = null
                 if (action == "toggle") {
-                    authoritativeState = withContext(Dispatchers.IO) {
+                    val latest = withContext(Dispatchers.IO) {
                         repository.accountStopwatchAction(userId, "get", selectedSubject)
                     }
-                    timer = authoritativeState.timer
-                    clockOffsetMs = authoritativeState.serverClockOffsetMs
+                    timer = latest.timer
+                    clockOffsetMs = latest.serverClockOffsetMs
                     updateArgonTimerNotification(
-                        appContext, authoritativeState.timer,
-                        authoritativeState.serverClockOffsetMs, selectedSubject
+                        appContext, latest.timer,
+                        latest.serverClockOffsetMs, selectedSubject
                     )
                 }
 
-                val effectiveAction = if (action == "toggle") {
-                    if (authoritativeState?.timer?.startedAtMs != null) "pause" else "start"
-                } else action
+                // Keep the user's intended action based on the state they tapped;
+                // the server response below then reconciles any stale local state.
+                val effectiveAction = if (action == "toggle") requestedToggleAction else action
 
                 if (effectiveAction == "start" && selectedSubject.isNullOrBlank()) {
                     statusMessage = "Select a subject before starting your study session."
