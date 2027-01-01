@@ -12,6 +12,7 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -315,6 +316,11 @@ fun StudyDashboardScreen(
     val timerPaused = !timerRunning && timer.elapsedMs > 0L
     val focusMode = focusModeActive
     val activeSubject = timer.runningSubject ?: selectedSubject
+    val selectedSubjectRingColor by animateColorAsState(
+        targetValue = if (timerRunning || timerPaused) Color.White else Color(0xFF222222),
+        animationSpec = tween(340, easing = FastOutSlowInEasing),
+        label = "argon-subject-selection-ring"
+    )
     val pageBackground = when {
         focusMode -> Color.Black
         timerRunning -> Color(0xFF201D22)
@@ -634,13 +640,13 @@ fun StudyDashboardScreen(
             Box(Modifier.fillMaxSize().blur(if (profileMenu) 10.dp else 0.dp)) {
             AnimatedVisibility(
                 visible = !focusMode,
-                modifier = Modifier.align(Alignment.TopEnd).padding(top = 60.dp, end = 14.dp),
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 14.dp),
                 enter = fadeIn(tween(260)) + slideInVertically(initialOffsetY = { -12 }),
                 exit = fadeOut(tween(200)) + slideOutVertically(targetOffsetY = { -10 })
             ) {
                 Box {
                     Surface(
-                        modifier = Modifier.size(44.dp).argonPressClickable(onClick = { profileMenu = true }, pressedScale = 0.93f),
+                        modifier = Modifier.size(36.dp).argonPressClickable(onClick = { profileMenu = true }, pressedScale = 0.93f),
                         shape = CircleShape,
                         color = Color(0xFFEEEEEE),
                         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.65f))
@@ -673,6 +679,9 @@ fun StudyDashboardScreen(
                 exit = fadeOut(tween(180))
             ) {
                 Column(
+                    modifier = if (focusMode) Modifier else Modifier.animateContentSize(
+                        animationSpec = tween(420, easing = FastOutSlowInEasing)
+                    ),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
@@ -779,7 +788,7 @@ fun StudyDashboardScreen(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             LazyRow(
-                                horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally),
+                                horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.widthIn(max = availableWidth - 24.dp).padding(horizontal = 10.dp)
                             ) {
@@ -837,9 +846,9 @@ fun StudyDashboardScreen(
                                             ),
                                             shape = CircleShape,
                                             color = ArgonSubjectPalette[subject.color.coerceIn(0, 6)],
-                                            border = if (selected) BorderStroke(2.dp, Color(0xFF222222)) else BorderStroke(1.dp, Color.Transparent)
+                                            border = if (selected) BorderStroke(2.dp, selectedSubjectRingColor) else BorderStroke(1.dp, Color.Transparent)
                                         ) {
-                                            Text(subject.name, modifier = Modifier.padding(horizontal = 15.dp, vertical = 9.dp), color = Color(0xFF454545), fontSize = 14.sp, maxLines = 1)
+                                            Text(subject.name, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), color = Color(0xFF454545), fontSize = 12.sp, maxLines = 1)
                                         }
                                     }
                                 }
@@ -894,7 +903,7 @@ fun StudyDashboardScreen(
                                             border = BorderStroke(1.dp, Color(0xFFBBBBBB))
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
-                                                Text("+", fontSize = 27.sp, color = Color(0xFF555555))
+                                                Text("+", fontSize = 22.sp, color = Color(0xFF555555))
                                             }
                                         }
                                     }
@@ -1007,7 +1016,7 @@ fun StudyDashboardScreen(
                 )
                 AnimatedVisibility(
                     visible = profileMenu,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 116.dp, end = 18.dp).zIndex(7f),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 66.dp, end = 18.dp).zIndex(7f),
                     enter = fadeIn(tween(170)) + slideInVertically(initialOffsetY = { -12 }, animationSpec = tween(200)),
                     exit = fadeOut(tween(120)) + slideOutVertically(targetOffsetY = { -8 }, animationSpec = tween(120))
                 ) {

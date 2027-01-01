@@ -3,16 +3,14 @@ package com.coolanas.app
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import io.github.jan.supabase.auth.auth
-import io.github.jan.supabase.auth.status.SessionStatus
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withTimeoutOrNull
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.Data
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import java.util.concurrent.TimeUnit
 
 class TimerNotificationActionReceiver : BroadcastReceiver() {
     companion object {
@@ -20,7 +18,7 @@ class TimerNotificationActionReceiver : BroadcastReceiver() {
         const val ACTION_STOP = "stop"
         const val ACTION_RESUME = "resume"
         const val ACTION_RESET = "reset"
-        private val actionMutex = Mutex()
+        private const val WORK_PREFIX = "argon-timer-action-"
     }
 
     override fun onReceive(context: Context, intent: Intent?) {
@@ -32,71 +30,54 @@ class TimerNotificationActionReceiver : BroadcastReceiver() {
             else -> return
         }
         val appContext = context.applicationContext
-        val runtimePrefs = appContext.getSharedPreferences("argonapp_timer_runtime", Context.MODE_PRIVATE)
-        val userId = runtimePrefs.getString("active_user_id", null) ?: return
-        val repository = StudySyncManager(appContext)
+        val userId = appContext.getSharedPreferences(
+            "argonapp_timer_runtime",
+            Context.MODE_PRIVATE
+        ).getString("active_user_id", null) ?: return
 
-        // Update local state and notification synchronously before the first backend call.
+        val repository = StudySyncManager(appContext)
+        // Only local cache and notification work happens in the receiver.
+        // Authentication, RPCs and network sync are always delegated to WorkManager.
         val version = runCatching {
             repository.applyLocalNotificationTimerAction(userId, action)
         }.getOrElse { return }
-        publishLocalState(appContext, repository, userId, action)
 
-        val pendingResult = goAsync()
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-            try {
-                actionMutex.withLock {
-                    val status = withTimeoutOrNull(15_000L) {
-                        SupabaseClientProvider.client.auth.sessionStatus.first {
-                            it !is SessionStatus.Initializing
-                        }
-                    } ?: return@withLock
-                    val authenticated = status as? SessionStatus.Authenticated ?: return@withLock
-                    if (authenticated.session.user?.id != userId) return@withLock
-
-                    repository.accountStopwatchAction(userId, action)
-                    val newerLocalAction = repository.reconcileLocalNotificationTimerAction(userId, version)
-                    runCatching { repository.syncPending(userId) }
-
-                    val latestAction = if (newerLocalAction) {
-                        repository.pendingLocalNotificationTimerAction(userId) ?: action
-                    } else action
-                    if (latestAction == "reset") {
-                        StudyTimerNotificationService.hide(appContext)
-                        ArgonappNotifications.clearTimer(appContext)
-                    } else {
-                        publishLocalState(appContext, repository, userId, latestAction)
-                    }
-                }
-            } catch (_: Exception) {
-                // The locally updated timer remains responsive if the backend is slow or unavailable.
-            } finally {
-                pendingResult.finish()
-            }
-        }
-    }
-
-    private fun publishLocalState(
-        context: Context,
-        repository: StudySyncManager,
-        userId: String,
-        action: String
-    ) {
         if (action == "reset") {
-            StudyTimerNotificationService.hide(context)
-            ArgonappNotifications.clearTimer(context)
-            return
+            StudyTimerNotificationService.hide(appContext)
+            ArgonappNotifications.clearTimer(appContext)
+        } else {
+            val timer = repository.timerState(userId)
+            val subject = timer.runningSubject ?: timer.selectedSubject ?: "Studying"
+            val elapsed = timer.elapsedAt(
+                System.currentTimeMillis() + repository.cachedServerClockOffsetMs(userId)
+            )
+            ArgonappNotifications.showBackgroundTimer(
+                appContext,
+                elapsed,
+                subject,
+                isRunning = timer.startedAtMs != null
+            )
         }
-        val timer = repository.timerState(userId)
-        val subject = timer.runningSubject ?: timer.selectedSubject ?: "Studying"
-        val elapsed = timer.elapsedAt(
-            System.currentTimeMillis() + repository.cachedServerClockOffsetMs(userId)
-        )
-        ArgonappNotifications.showBackgroundTimer(
-            context,
-            elapsed,
-            subject,
-            isRunning = timer.startedAtMs != null
+
+        val request = OneTimeWorkRequestBuilder<TimerNotificationActionWorker>()
+            .setConstraints(
+                Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .build()
+            )
+            .setInputData(
+                Data.Builder()
+                    .putString(TimerNotificationActionWorker.KEY_USER_ID, userId)
+                    .putString(TimerNotificationActionWorker.KEY_ACTION, action)
+                    .putInt(TimerNotificationActionWorker.KEY_VERSION, version)
+                    .build()
+            )
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 10, TimeUnit.SECONDS)
+            .build()
+        WorkManager.getInstance(appContext).enqueueUniqueWork(
+            WORK_PREFIX + userId,
+            ExistingWorkPolicy.APPEND_OR_REPLACE,
+            request
         )
     }
 }

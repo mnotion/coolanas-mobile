@@ -249,7 +249,8 @@ class StudySyncManager(context: Context) {
             editor.remove(runningSubjectKey(userId))
                 .remove(notificationPendingSubjectKey(userId))
         }
-        check(editor.commit()) { "Could not save the immediate stopwatch state." }
+        // apply() updates the in-process cache immediately without blocking the receiver on disk I/O.
+        editor.apply()
         version
     }
 
@@ -273,7 +274,7 @@ class StudySyncManager(context: Context) {
                 else editor.remove(terminalStartedKey(userId))
                 if (runningSubject != null) editor.putString(runningSubjectKey(userId), runningSubject)
                 else editor.remove(runningSubjectKey(userId))
-                check(editor.commit()) { "Could not restore the latest local stopwatch action." }
+                editor.apply()
                 true
             }
         }
