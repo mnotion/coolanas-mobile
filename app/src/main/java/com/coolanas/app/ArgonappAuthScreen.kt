@@ -374,7 +374,7 @@ private fun AuthModeSwitch(
     onToggle: (Boolean) -> Unit
 ) {
     val thumbOffset by animateDpAsState(
-        targetValue = if (signUpMode) 30.dp else 0.dp,
+        targetValue = if (signUpMode) 28.dp else 0.dp,
         animationSpec = tween(300, easing = FastOutSlowInEasing),
         label = "auth-toggle-thumb"
     )
