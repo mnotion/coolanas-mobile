@@ -74,19 +74,25 @@ class StudyTimerNotificationService : Service() {
             openApp,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val whenMillis = System.currentTimeMillis() - elapsedMs
-        return Notification.Builder(this, ArgonappNotifications.TIMER_CHANNEL)
+        val remoteViews = ArgonappNotifications.timerRemoteViews(this, elapsedMs, subject)
+        val builder = Notification.Builder(this, ArgonappNotifications.TIMER_CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_timer)
-            .setContentTitle("Argonapp · Study timer")
-            .setContentText(if (subject.isBlank()) "Studying" else "Studying · $subject")
-            .setWhen(whenMillis)
-            .setUsesChronometer(true)
-            .setShowWhen(true)
+            .setContentTitle(if (subject.isBlank()) "Studying" else "· $subject")
+            .setContentText("")
+            .setCustomContentView(remoteViews)
+            .setCustomBigContentView(remoteViews)
+            .setStyle(Notification.DecoratedCustomViewStyle())
+            .setShowWhen(false)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .setPriority(Notification.PRIORITY_MAX)
             .setContentIntent(pending)
             .setCategory(Notification.CATEGORY_STOPWATCH)
-            .setColor(0xFF9B82C7.toInt())
-            .build()
+            .setColor(0xFFB29D4A.toInt())
+            .setColorized(true)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+        }
+        return builder.build()
     }
 }
