@@ -646,7 +646,7 @@ fun StudyDashboardScreen(
             ) {
                 Box {
                     Surface(
-                        modifier = Modifier.size(36.dp).argonPressClickable(onClick = { profileMenu = true }, pressedScale = 0.93f),
+                        modifier = Modifier.size(44.dp).argonPressClickable(onClick = { profileMenu = true }, pressedScale = 0.93f),
                         shape = CircleShape,
                         color = Color(0xFFEEEEEE),
                         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.65f))
@@ -887,7 +887,7 @@ fun StudyDashboardScreen(
                                         }
                                     } else {
                                         Surface(
-                                            modifier = Modifier.size(44.dp).argonPressClickable(
+                                            modifier = Modifier.size(36.dp).argonPressClickable(
                                                 onClick = {
                                                     if (subjectsEditable && subjects.size < 40) {
                                                         subjectDraft = ""
