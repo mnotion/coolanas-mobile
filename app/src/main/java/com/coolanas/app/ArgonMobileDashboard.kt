@@ -289,12 +289,11 @@ fun StudyDashboardScreen(
     fun runStopwatchAction(action: String) {
         if (timerBusy || action !in setOf("toggle", "start", "pause", "reset")) return
         val previous = timer
-        val requestedToggleAction = if (previous.startedAtMs != null) "pause" else "start"
         timerBusy = true
         statusMessage = null
         scope.launch {
             try {
-                if (action == "toggle") {
+                val effectiveAction = if (action == "toggle") {
                     val latest = withContext(Dispatchers.IO) {
                         repository.accountStopwatchAction(userId, "get", selectedSubject)
                     }
@@ -304,11 +303,8 @@ fun StudyDashboardScreen(
                         appContext, latest.timer,
                         latest.serverClockOffsetMs, selectedSubject
                     )
-                }
-
-                // Keep the user's intended action based on the state they tapped;
-                // the server response below then reconciles any stale local state.
-                val effectiveAction = if (action == "toggle") requestedToggleAction else action
+                    if (latest.timer.startedAtMs != null) "pause" else "start"
+                } else action
 
                 if (effectiveAction == "start" && selectedSubject.isNullOrBlank()) {
                     statusMessage = "Select a subject before starting your study session."
