@@ -41,9 +41,9 @@ jobs:
       - name: Set next APK version
         run: |
           git fetch --tags origin
-          CURRENT_VERSION="$(sed -nE 's/^[[:space:]]*versionCode = ([0-9]+).*$/\\1/p' app/build.gradle.kts | head -n1)"
-          LAST_RELEASE_VERSION="$(git tag -l 'argonplat-android-v*' | sed -nE 's/^argonplat-android-v([0-9]+)$/\\1/p' | sort -n | tail -n1)"
-          BASE_VERSION="$CURRENT_VERSION"
+          CURRENT_VERSION="$(awk '/^[[:space:]]*versionCode = [0-9]+/ { gsub(/[^0-9]/, ""); print; exit }' app/build.gradle.kts)"
+          LAST_RELEASE_VERSION="$(git tag -l 'argonplat-android-v*' | awk -F-v '/argonplat-android-v/ { print $NF }' | sort -n | tail -n1)"
+          BASE_VERSION="${CURRENT_VERSION:-12}"
           if [ -n "$LAST_RELEASE_VERSION" ] && [ "$LAST_RELEASE_VERSION" -gt "$BASE_VERSION" ]; then
             BASE_VERSION="$LAST_RELEASE_VERSION"
           fi
@@ -59,7 +59,7 @@ jobs:
       - name: Name versioned APK
         id: version
         run: |
-          VERSION_CODE="$(sed -nE 's/^[[:space:]]*versionCode = ([0-9]+).*$/\1/p' app/build.gradle.kts | head -n1)"
+          VERSION_CODE="$(awk '/^[[:space:]]*versionCode = [0-9]+/ { gsub(/[^0-9]/, ""); print; exit }' app/build.gradle.kts)"
           test -n "$VERSION_CODE"
           APK_NAME="argonplat v$VERSION_CODE.apk"
           cp app/build/outputs/apk/debug/app-debug.apk "$APK_NAME"
