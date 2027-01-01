@@ -39,6 +39,6 @@
         android:maxLines="1"
         android:textColor="#FFFFFF"
         android:textSize="17sp"
-        android:textStyle="medium" />
+        android:fontFamily="sans-serif-medium" />
 
 </LinearLayout>
