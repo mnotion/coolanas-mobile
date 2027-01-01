@@ -5,9 +5,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -16,6 +16,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -39,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -51,8 +53,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -168,19 +168,18 @@ fun ArgonappAuthScreen(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.White)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Spacer(Modifier.height(52.dp))
-
-        ArgonappWordmark(fontSize = 51.sp)
-
-        Spacer(Modifier.height(47.dp))
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color.White)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = maxHeight)
+                    .padding(horizontal = 20.dp, vertical = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                ArgonappWordmark(fontSize = 51.sp)
+                Spacer(Modifier.height(28.dp))
 
         AuthModeSwitch(
             signUpMode = signUpMode,
@@ -261,7 +260,9 @@ fun ArgonappAuthScreen(
             )
         }
 
-        Spacer(Modifier.height(30.dp))
+                Spacer(Modifier.height(18.dp))
+            }
+        }
     }
 }
 
@@ -275,7 +276,7 @@ internal fun ArgonappWordmark(
         horizontalArrangement = Arrangement.Center
     ) {
         Text(
-            text = "arg",
+            text = "Arg",
             color = color,
             fontSize = fontSize,
             lineHeight = fontSize,
@@ -285,7 +286,7 @@ internal fun ArgonappWordmark(
         )
         ArgonappCounterReel(fontSize = fontSize, color = color)
         Text(
-            text = "napp",
+            text = "nplat",
             color = color,
             fontSize = fontSize,
             lineHeight = fontSize,
@@ -298,60 +299,41 @@ internal fun ArgonappWordmark(
 
 @Composable
 private fun ArgonappCounterReel(fontSize: TextUnit, color: Color) {
-    val density = LocalDensity.current
-    val lineHeightPx = with(density) { fontSize.toPx() }
-    val lineHeightDp = (lineHeightPx / density.density).dp
-    val reelWidth = with(density) { (fontSize.toPx() * 0.59f).toDp() }
-    val reel = remember { Animatable(0f) }
-
-    LaunchedEffect(lineHeightPx) {
+    var digit by remember { mutableIntStateOf(0) }
+    val lineHeight = fontSize.value.dp
+    LaunchedEffect(Unit) {
         while (true) {
-            for (step in 1..10) {
-                delay(1_000L)
-                reel.animateTo(
-                    targetValue = step * lineHeightPx,
-                    animationSpec = tween(
-                        durationMillis = 620,
-                        easing = FastOutSlowInEasing
-                    )
-                )
-            }
-            delay(450L)
-            reel.snapTo(0f)
+            delay(1_000L)
+            digit = (digit + 1) % 10
         }
     }
-
     Box(
-        modifier = Modifier
-            .width(reelWidth)
-            .height(lineHeightDp)
-            .clipToBounds(),
-        contentAlignment = Alignment.TopCenter
+        modifier = Modifier.width((fontSize.value * 0.59f).dp).height(lineHeight).clipToBounds(),
+        contentAlignment = Alignment.Center
     ) {
-        Column(
-            modifier = Modifier.graphicsLayer {
-                translationY = -reel.value
+        AnimatedContent(
+            targetState = digit,
+            transitionSpec = {
+                (slideInVertically(animationSpec = tween(320)) { it } + fadeIn(tween(180))) togetherWith
+                    (slideOutVertically(animationSpec = tween(320)) { -it } + fadeOut(tween(180)))
             },
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            (0..10).forEach { number ->
-                Text(
-                    text = (number % 10).toString(),
-                    modifier = Modifier.height(lineHeightDp).fillMaxWidth(),
-                    color = color,
-                    fontSize = fontSize,
-                    lineHeight = fontSize,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontFamily = FontFamily.SansSerif,
-                    letterSpacing = (-1.8).sp,
-                    textAlign = TextAlign.Center,
-                    style = TextStyle(fontFeatureSettings = "tnum")
-                )
-            }
+            label = "argonplat-counter"
+        ) { value ->
+            Text(
+                text = value.toString(),
+                modifier = Modifier.fillMaxWidth(),
+                color = color,
+                fontSize = fontSize,
+                lineHeight = fontSize,
+                fontWeight = FontWeight.ExtraBold,
+                fontFamily = FontFamily.SansSerif,
+                letterSpacing = (-1.8).sp,
+                textAlign = TextAlign.Center,
+                style = TextStyle(fontFeatureSettings = "tnum")
+            )
         }
     }
 }
-
 @Composable
 private fun AuthModeSwitch(
     signUpMode: Boolean,
@@ -603,18 +585,16 @@ private fun SocialAuthButton(
 @Composable
 private fun GoogleMark() {
     Canvas(Modifier.size(24.dp)) {
-        val strokeWidth = size.minDimension * 0.19f
+        val strokeWidth = size.minDimension * 0.18f
         val inset = strokeWidth / 2f
         val bounds = androidx.compose.ui.geometry.Offset(inset, inset)
-        val diameter = androidx.compose.ui.geometry.Size(
-            size.width - strokeWidth,
-            size.height - strokeWidth
-        )
-        val style = Stroke(width = strokeWidth, cap = StrokeCap.Butt)
-        drawArc(color = Color(0xFF4285F4), startAngle = -42f, sweepAngle = 92f, useCenter = false, topLeft = bounds, size = diameter, style = style)
-        drawArc(color = Color(0xFF34A853), startAngle = 48f, sweepAngle = 88f, useCenter = false, topLeft = bounds, size = diameter, style = style)
-        drawArc(color = Color(0xFFFBBC05), startAngle = 136f, sweepAngle = 80f, useCenter = false, topLeft = bounds, size = diameter, style = style)
-        drawArc(color = Color(0xFFEA4335), startAngle = 216f, sweepAngle = 102f, useCenter = false, topLeft = bounds, size = diameter, style = style)
+        val diameter = androidx.compose.ui.geometry.Size(size.width - strokeWidth, size.height - strokeWidth)
+        val style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+        // White gaps keep the Google colours visually separate.
+        drawArc(Color(0xFF4285F4), -42f, 76f, false, bounds, diameter, style = style)
+        drawArc(Color(0xFF34A853), 52f, 76f, false, bounds, diameter, style = style)
+        drawArc(Color(0xFFFBBC05), 140f, 70f, false, bounds, diameter, style = style)
+        drawArc(Color(0xFFEA4335), 220f, 90f, false, bounds, diameter, style = style)
         drawLine(
             Color(0xFF4285F4),
             androidx.compose.ui.geometry.Offset(size.width * 0.51f, size.height * 0.50f),
@@ -624,7 +604,6 @@ private fun GoogleMark() {
         )
     }
 }
-
 @Composable
 private fun DiscordMark() {
     Canvas(Modifier.size(24.dp)) {

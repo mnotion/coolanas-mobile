@@ -42,12 +42,21 @@ jobs:
         run: ./gradlew --no-daemon :app:assembleDebug
       - name: Run local unit tests
         run: ./gradlew --no-daemon :app:testDebugUnitTest
-      - name: Upload debug APK
+      - name: Name versioned APK
+        id: version
+        run: |
+          VERSION_CODE="$(sed -nE 's/^[[:space:]]*versionCode = ([0-9]+).*$/\1/p' app/build.gradle.kts | head -n1)"
+          test -n "$VERSION_CODE"
+          APK_NAME="Argonplat v$VERSION_CODE.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$APK_NAME"
+          echo "apk_name=$APK_NAME" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+      - name: Upload versioned APK
         id: upload_apk
         uses: actions/upload-artifact@v4
         with:
-          name: argonapp-android-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: argonplat-android-v${{ steps.version.outputs.version_code }}
+          path: ${{ steps.version.outputs.apk_name }}
           if-no-files-found: error
           retention-days: 14
       - name: Record latest APK artifact metadata
@@ -97,10 +106,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG_NAME="argonapp-android-build-${{ github.run_number }}"
-          gh release create "$TAG_NAME" app/build/outputs/apk/debug/app-debug.apk \
+          VERSION_CODE="$(sed -nE 's/^[[:space:]]*versionCode = ([0-9]+).*$/\1/p' app/build.gradle.kts | head -n1)"
+          APK_NAME="Argonplat v$VERSION_CODE.apk"
+          TAG_NAME="argonplat-android-v$VERSION_CODE"
+          gh release create "$TAG_NAME" "$APK_NAME" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
-            --title "Argonapp Android build ${{ github.run_number }}" \
-            --notes "Debug APK built from commit $GITHUB_SHA."
+            --title "Argonplat v$VERSION_CODE" \
+            --notes "Android debug APK v$VERSION_CODE built from commit $GITHUB_SHA."
 

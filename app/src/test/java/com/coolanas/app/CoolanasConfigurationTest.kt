@@ -7,6 +7,6 @@ class CoolanasConfigurationTest {
     @Test
     fun applicationIdentityAndVersionAreConfigured() {
         assertEquals("com.coolanas.app", BuildConfig.APPLICATION_ID)
-        assertEquals("0.9.2", BuildConfig.VERSION_NAME)
+        assertEquals("1.2.0", BuildConfig.VERSION_NAME)
     }
 }

@@ -59,6 +59,10 @@ class MainActivity : ComponentActivity() {
         setContent {
             var accountProfile by remember { mutableStateOf(ArgonappAccountProfile()) }
             var authenticatedUserId by remember { mutableStateOf<String?>(null) }
+            var profileUsername by remember { mutableStateOf<String?>(null) }
+            var profileLoading by remember { mutableStateOf(false) }
+            var profileLoadError by remember { mutableStateOf<String?>(null) }
+            var usernameRefresh by remember { mutableIntStateOf(0) }
             var authError by remember { mutableStateOf<String?>(null) }
             var syncTrigger by remember { mutableIntStateOf(0) }
             val scope = rememberCoroutineScope()
@@ -112,6 +116,8 @@ class MainActivity : ComponentActivity() {
                                         googleAvatarUrl = metadataValue("avatar_url", "picture")
                                     )
                                     authenticatedUserId = userId
+                                    profileLoading = userId != null
+                                    profileLoadError = null
                                     activeUserId = userId
                                     if (userId != null) {
                                         getSharedPreferences("argonapp_timer_runtime", MODE_PRIVATE)
@@ -125,6 +131,9 @@ class MainActivity : ComponentActivity() {
 
                                 is SessionStatus.NotAuthenticated -> {
                                     authenticatedUserId = null
+                                    profileUsername = null
+                                    profileLoading = false
+                                    profileLoadError = null
                                     activeUserId = null
                                     getSharedPreferences("argonapp_timer_runtime", MODE_PRIVATE)
                                         .edit().remove("active_user_id").apply()
@@ -143,31 +152,57 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                LaunchedEffect(authenticatedUserId, usernameRefresh) {
+                    val userId = authenticatedUserId
+                    if (userId != null) {
+                        profileLoading = true
+                        profileLoadError = null
+                        try {
+                            profileUsername = loadArgonappProfileUsername(userId)
+                        } catch (_: Exception) {
+                            profileLoadError = "Could not load your account profile. Check your connection and retry."
+                        } finally {
+                            profileLoading = false
+                        }
+                    }
+                }
+
                 Surface(
                     modifier = Modifier.fillMaxSize().testTag("app-root"),
                     color = MaterialTheme.colorScheme.background
                 ) {
                     val userId = authenticatedUserId
                     if (userId != null) {
-                        StudyDashboardScreen(
-                            userId = userId,
-                            repository = studySyncManager,
-                            syncVersion = syncTrigger,
-                            accountProfile = accountProfile,
-                            onSignOut = {
-                                scope.launch {
-                                    try {
-                                        SupabaseClientProvider.client.auth.signOut()
-                                        authError = null
-                                    } catch (error: Exception) {
-                                        reportAuthError(
-                                            "Could not sign out: \${error.message ?: error::class.java.simpleName}",
-                                            error
-                                        )
+                        when {
+                            profileLoading -> ArgonappProfileLoadingScreen()
+                            profileLoadError != null -> ArgonappProfileLoadingScreen(
+                                message = profileLoadError,
+                                onRetry = { usernameRefresh++ }
+                            )
+                            profileUsername.isNullOrBlank() -> ArgonappUsernameSetupScreen(
+                                userId = userId,
+                                onSaved = { username ->
+                                    profileUsername = username
+                                    accountProfile = accountProfile.copy(name = username)
+                                }
+                            )
+                            else -> StudyDashboardScreen(
+                                userId = userId,
+                                repository = studySyncManager,
+                                syncVersion = syncTrigger,
+                                accountProfile = accountProfile,
+                                onSignOut = {
+                                    scope.launch {
+                                        try {
+                                            SupabaseClientProvider.client.auth.signOut()
+                                            authError = null
+                                        } catch (_: Exception) {
+                                            reportAuthError("Could not sign out.")
+                                        }
                                     }
                                 }
-                            }
-                        )
+                            )
+                        }
                     } else {
                         ArgonappAuthScreen(
                             externalError = authError,
