@@ -118,7 +118,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                     accountProfile = CoolanasAccountProfile(
                                         name = metadataValue("full_name", "name", "user_name")
-                                            ?: user?.email ?: "Account",
+                                            ?: "Account",
                                         email = user?.email.orEmpty(),
                                         googleAvatarUrl = metadataValue("avatar_url", "picture")
                                     )
