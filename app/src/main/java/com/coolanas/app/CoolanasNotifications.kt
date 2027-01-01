@@ -13,7 +13,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 
 object ArgonappNotifications {
-    const val TIMER_CHANNEL = "coolanas_timer_priority_v2"
+    const val TIMER_CHANNEL = "coolanas_timer_shade_v3"
     const val TIMER_NOTIFICATION_ID = 4101
 
     fun createChannels(context: Context) {
@@ -23,31 +23,58 @@ object ArgonappNotifications {
             NotificationChannel(
                 TIMER_CHANNEL,
                 "Study timer",
-                NotificationManager.IMPORTANCE_HIGH
+                NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "Live study stopwatch with elapsed time and subject."
+                description = "Study stopwatch controls and elapsed time."
                 setShowBadge(false)
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
                 setSound(null, null)
                 enableVibration(false)
-                enableLights(true)
-                lightColor = 0xFFB29D4A.toInt()
+                enableLights(false)
             }
         )
     }
 
-    fun timerRemoteViews(context: Context, elapsedMs: Long, subject: String): RemoteViews {
+    private fun actionPendingIntent(context: Context, action: String, requestCode: Int): PendingIntent {
+        val intent = Intent(context, TimerNotificationActionReceiver::class.java).apply {
+            putExtra(TimerNotificationActionReceiver.EXTRA_ACTION, action)
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    fun timerRemoteViews(context: Context, elapsedMs: Long, subject: String, isRunning: Boolean): RemoteViews {
         return RemoteViews(context.packageName, R.layout.notification_timer).apply {
+            setInt(
+                R.id.timer_notification_root,
+                "setBackgroundResource",
+                if (isRunning) R.drawable.timer_notification_background_white
+                else R.drawable.timer_notification_background
+            )
+            val textColour = if (isRunning) 0xFF171717.toInt() else 0xFFFFFFFF.toInt()
+            setTextColor(R.id.timer_notification_clock, textColour)
+            setTextColor(R.id.timer_notification_dot, textColour)
+            setTextColor(R.id.timer_notification_subject, textColour)
             setChronometer(
                 R.id.timer_notification_clock,
                 SystemClock.elapsedRealtime() - elapsedMs.coerceAtLeast(0L),
                 "%s",
-                true
+                isRunning
             )
             setTextViewText(
                 R.id.timer_notification_subject,
                 if (subject.isBlank()) "studying" else subject
             )
+            setViewVisibility(R.id.timer_notification_stop, if (isRunning) android.view.View.VISIBLE else android.view.View.GONE)
+            setViewVisibility(R.id.timer_notification_resume, if (isRunning) android.view.View.GONE else android.view.View.VISIBLE)
+            setViewVisibility(R.id.timer_notification_reset, if (isRunning) android.view.View.GONE else android.view.View.VISIBLE)
+            setOnClickPendingIntent(R.id.timer_notification_stop, actionPendingIntent(context, TimerNotificationActionReceiver.ACTION_STOP, 4102))
+            setOnClickPendingIntent(R.id.timer_notification_resume, actionPendingIntent(context, TimerNotificationActionReceiver.ACTION_RESUME, 4103))
+            setOnClickPendingIntent(R.id.timer_notification_reset, actionPendingIntent(context, TimerNotificationActionReceiver.ACTION_RESET, 4104))
         }
     }
 
@@ -58,7 +85,7 @@ object ArgonappNotifications {
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
     }
 
-    fun showBackgroundTimer(context: Context, elapsedMs: Long, subject: String) {
+    fun showBackgroundTimer(context: Context, elapsedMs: Long, subject: String, isRunning: Boolean) {
         createChannels(context)
         if (!notificationsAllowed(context)) return
         val openApp = Intent(context, MainActivity::class.java).apply {
@@ -70,7 +97,7 @@ object ArgonappNotifications {
             openApp,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val remoteViews = timerRemoteViews(context, elapsedMs, subject)
+        val remoteViews = timerRemoteViews(context, elapsedMs, subject, isRunning)
         val notification = Notification.Builder(context, TIMER_CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_timer)
             .setContentTitle(if (subject.isBlank()) "Studying" else "· $subject")
@@ -81,7 +108,7 @@ object ArgonappNotifications {
             .setShowWhen(false)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setPriority(Notification.PRIORITY_MAX)
+            .setPriority(Notification.PRIORITY_DEFAULT)
             .setContentIntent(pending)
             .setCategory(Notification.CATEGORY_STOPWATCH)
             .setColor(0xFFB29D4A.toInt())

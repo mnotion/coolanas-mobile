@@ -16,6 +16,9 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.Argonapp">
+        <receiver
+            android:name=".TimerNotificationActionReceiver"
+            android:exported="false" />
         <service
             android:name=".StudyTimerNotificationService"
             android:exported="false"

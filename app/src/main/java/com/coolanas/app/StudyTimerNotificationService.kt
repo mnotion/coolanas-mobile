@@ -17,13 +17,15 @@ class StudyTimerNotificationService : Service() {
         private const val ACTION_START = "com.coolanas.app.action.START_TIMER_NOTIFICATION"
         private const val EXTRA_ELAPSED_MS = "elapsed_ms"
         private const val EXTRA_SUBJECT = "subject"
+        private const val EXTRA_IS_RUNNING = "is_running"
 
-        fun show(context: Context, elapsedMs: Long, subject: String) {
+        fun show(context: Context, elapsedMs: Long, subject: String, isRunning: Boolean = true) {
             if (!ArgonappNotifications.notificationsAllowed(context)) return
             val intent = Intent(context, StudyTimerNotificationService::class.java).apply {
                 action = ACTION_START
                 putExtra(EXTRA_ELAPSED_MS, elapsedMs.coerceAtLeast(0L))
                 putExtra(EXTRA_SUBJECT, subject)
+                putExtra(EXTRA_IS_RUNNING, isRunning)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(intent)
@@ -51,9 +53,10 @@ class StudyTimerNotificationService : Service() {
 
         val elapsed = intent.getLongExtra(EXTRA_ELAPSED_MS, 0L).coerceAtLeast(0L)
         val subject = intent.getStringExtra(EXTRA_SUBJECT).orEmpty()
+        val isRunning = intent.getBooleanExtra(EXTRA_IS_RUNNING, true)
         startForeground(
             ArgonappNotifications.TIMER_NOTIFICATION_ID,
-            buildTimerNotification(elapsed, subject)
+            buildTimerNotification(elapsed, subject, isRunning)
         )
         isRunningForeground = true
         return START_NOT_STICKY
@@ -64,7 +67,7 @@ class StudyTimerNotificationService : Service() {
         super.onDestroy()
     }
 
-    private fun buildTimerNotification(elapsedMs: Long, subject: String): Notification {
+    private fun buildTimerNotification(elapsedMs: Long, subject: String, isRunning: Boolean): Notification {
         val openApp = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
@@ -74,7 +77,7 @@ class StudyTimerNotificationService : Service() {
             openApp,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val remoteViews = ArgonappNotifications.timerRemoteViews(this, elapsedMs, subject)
+        val remoteViews = ArgonappNotifications.timerRemoteViews(this, elapsedMs, subject, isRunning)
         val builder = Notification.Builder(this, ArgonappNotifications.TIMER_CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_timer)
             .setContentTitle(if (subject.isBlank()) "Studying" else "· $subject")
@@ -85,14 +88,11 @@ class StudyTimerNotificationService : Service() {
             .setShowWhen(false)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setPriority(Notification.PRIORITY_MAX)
+            .setPriority(Notification.PRIORITY_DEFAULT)
             .setContentIntent(pending)
             .setCategory(Notification.CATEGORY_STOPWATCH)
             .setColor(0xFFB29D4A.toInt())
             .setColorized(true)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
-        }
         return builder.build()
     }
 }

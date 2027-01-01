@@ -1,12 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/timer_notification_root"
     android:layout_width="match_parent"
     android:layout_height="64dp"
     android:orientation="horizontal"
     android:gravity="center_vertical"
-    android:paddingStart="16dp"
-    android:paddingEnd="16dp"
-    android:background="@drawable/timer_notification_background">
+    android:paddingStart="14dp"
+    android:paddingEnd="10dp"
+    android:background="@drawable/timer_notification_background_white">
 
     <Chronometer
         android:id="@+id/timer_notification_clock"
@@ -14,18 +15,19 @@
         android:layout_height="wrap_content"
         android:includeFontPadding="false"
         android:fontFamily="sans-serif"
-        android:textColor="#FFFFFF"
-        android:textSize="29sp"
+        android:textColor="#171717"
+        android:textSize="27sp"
         android:textStyle="bold" />
 
     <TextView
+        android:id="@+id/timer_notification_dot"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginStart="7dp"
-        android:layout_marginEnd="7dp"
+        android:layout_marginStart="6dp"
+        android:layout_marginEnd="6dp"
         android:includeFontPadding="false"
         android:text="·"
-        android:textColor="#FFFFFF"
+        android:textColor="#171717"
         android:textSize="22sp"
         android:textStyle="bold" />
 
@@ -37,8 +39,52 @@
         android:ellipsize="end"
         android:includeFontPadding="false"
         android:maxLines="1"
-        android:textColor="#FFFFFF"
-        android:textSize="17sp"
+        android:textColor="#171717"
+        android:textSize="16sp"
         android:fontFamily="sans-serif-medium" />
+
+    <TextView
+        android:id="@+id/timer_notification_stop"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:paddingStart="9dp"
+        android:paddingEnd="9dp"
+        android:paddingTop="9dp"
+        android:paddingBottom="9dp"
+        android:text="Stop"
+        android:textColor="#B3261E"
+        android:textSize="13sp"
+        android:textStyle="bold"
+        android:background="@android:color/transparent" />
+
+    <TextView
+        android:id="@+id/timer_notification_resume"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:paddingStart="6dp"
+        android:paddingEnd="6dp"
+        android:paddingTop="9dp"
+        android:paddingBottom="9dp"
+        android:text="Resume"
+        android:textColor="#FFFFFF"
+        android:textSize="13sp"
+        android:textStyle="bold"
+        android:visibility="gone"
+        android:background="@android:color/transparent" />
+
+    <TextView
+        android:id="@+id/timer_notification_reset"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:paddingStart="6dp"
+        android:paddingEnd="6dp"
+        android:paddingTop="9dp"
+        android:paddingBottom="9dp"
+        android:text="Reset"
+        android:textColor="#FFFFFF"
+        android:textSize="13sp"
+        android:textStyle="bold"
+        android:visibility="gone"
+        android:background="@android:color/transparent" />
 
 </LinearLayout>

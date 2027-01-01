@@ -210,6 +210,29 @@ private fun ArgonProfileMenuAction(
     }
 }
 
+@Composable
+private fun ArgonSubjectMenuAction(
+    label: String,
+    destructive: Boolean = false,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier.width(88.dp).argonPressClickable(onClick, pressedScale = 0.96f),
+        shape = RoundedCornerShape(14.dp),
+        color = Color.Transparent
+    ) {
+        Text(
+            label,
+            modifier = Modifier.padding(horizontal = 5.dp, vertical = 12.dp),
+            color = if (destructive) Color(0xFFB23A3A) else Color(0xFF242126),
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+            maxLines = 1
+        )
+    }
+}
+
 private fun argonDateKey(): String = LocalDate.now().toString()
 
 private fun updateArgonTimerNotification(
@@ -218,13 +241,17 @@ private fun updateArgonTimerNotification(
     clockOffsetMs: Long,
     selectedSubject: String?
 ) {
-    if (timer.startedAtMs != null) {
-        val elapsed = timer.elapsedAt(System.currentTimeMillis() + clockOffsetMs)
+    val elapsed = timer.elapsedAt(System.currentTimeMillis() + clockOffsetMs)
+    if (timer.startedAtMs != null || elapsed > 0L) {
         val subject = timer.runningSubject ?: selectedSubject ?: "Studying"
-        if (CoolanasAppRuntime.isForeground) {
-            StudyTimerNotificationService.show(context, elapsed, subject)
-        } else if (!StudyTimerNotificationService.isRunningForeground) {
-            ArgonappNotifications.showBackgroundTimer(context, elapsed, subject)
+        if (CoolanasAppRuntime.isForeground || StudyTimerNotificationService.isRunningForeground) {
+            StudyTimerNotificationService.show(
+                context, elapsed, subject, isRunning = timer.startedAtMs != null
+            )
+        } else {
+            ArgonappNotifications.showBackgroundTimer(
+                context, elapsed, subject, isRunning = timer.startedAtMs != null
+            )
         }
     } else {
         StudyTimerNotificationService.hide(context)
@@ -875,15 +902,30 @@ fun StudyDashboardScreen(
                             }
                             val menuSubject = subjects.firstOrNull { it.name == subjectMenu }
                             if (menuSubject != null) {
-                                Surface(shape = CircleShape, color = Color.White.copy(alpha = 0.92f), border = BorderStroke(1.dp, Color(0xFFD5D5D5))) {
+                                Surface(
+                                    shape = RoundedCornerShape(25.dp),
+                                    color = Color.White.copy(alpha = 0.97f),
+                                    border = BorderStroke(1.dp, Color(0xFFE1DEE3)),
+                                    shadowElevation = 5.dp
+                                ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 6.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
                                     ) {
-                                        ArgonProfileMenuAction("Rename") { subjectDraft = menuSubject.name; editingSubject = menuSubject.name; subjectMenu = null }
-                                        ArgonProfileMenuAction("Colour") { colourMenuSubject = menuSubject.name; subjectMenu = null }
-                                        ArgonProfileMenuAction("Delete", destructive = true) { updateSubjects(subjects.filterNot { it.name == menuSubject.name }); subjectMenu = null }
+                                        ArgonSubjectMenuAction("Rename") {
+                                            subjectDraft = menuSubject.name
+                                            editingSubject = menuSubject.name
+                                            subjectMenu = null
+                                        }
+                                        ArgonSubjectMenuAction("Colour") {
+                                            colourMenuSubject = menuSubject.name
+                                            subjectMenu = null
+                                        }
+                                        ArgonSubjectMenuAction("Delete", destructive = true) {
+                                            updateSubjects(subjects.filterNot { it.name == menuSubject.name })
+                                            subjectMenu = null
+                                        }
                                     }
                                 }
                             }
