@@ -326,7 +326,7 @@ internal fun ArgonappWordmark(
 @Composable
 private fun ArgonappCounterReel(fontSize: TextUnit, color: Color) {
     val reelPosition = remember { Animatable(0f) }
-    val lineHeight = fontSize.value.dp
+    val lineHeightDp = fontSize.value.dp
     LaunchedEffect(Unit) {
         while (true) {
             delay(420L)
@@ -342,20 +342,20 @@ private fun ArgonappCounterReel(fontSize: TextUnit, color: Color) {
         modifier = Modifier
             .offset(y = (-2).dp)
             .width((fontSize.value * 0.59f).dp)
-            .height(lineHeight)
+            .height(lineHeightDp)
             .clipToBounds(),
         contentAlignment = Alignment.TopCenter
     ) {
         Column(
-            modifier = Modifier.offset(y = (-reelPosition.value * lineHeight.value).dp)
+            modifier = Modifier.offset(y = (-reelPosition.value * lineHeightDp.value).dp)
         ) {
             repeat(11) { index ->
                 Text(
                     text = (index % 10).toString(),
-                    modifier = Modifier.fillMaxWidth().height(lineHeight),
+                    modifier = Modifier.fillMaxWidth().height(lineHeightDp),
                     color = color,
                     fontSize = fontSize,
-                    lineHeight = lineHeight,
+                    lineHeight = fontSize,
                     fontWeight = FontWeight.ExtraBold,
                     fontFamily = FontFamily.SansSerif,
                     letterSpacing = (-1.8).sp,
