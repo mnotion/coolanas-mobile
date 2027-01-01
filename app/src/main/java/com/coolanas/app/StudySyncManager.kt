@@ -380,6 +380,9 @@ class StudySyncManager(context: Context) {
         require(action in setOf("get", "start", "pause", "reset")) {
             "Unsupported stopwatch action."
         }
+        // Snapshot the local action version before the network request. A late get
+        // response must not replace a newer notification/dashboard action.
+        val actionVersionAtRequest = stopwatchActionVersion(userId)
         val response = SupabaseClientProvider.client.postgrest.rpc(
             function = "coolanas_account_stopwatch_action",
             parameters = buildJsonObject {
@@ -397,7 +400,9 @@ class StudySyncManager(context: Context) {
 
         synchronized(accountStateLock) {
             val hasQueuedLocalAction = preferences.contains(notificationPendingActionKey(userId))
-            if (action == "get" && hasQueuedLocalAction) {
+            val localActionChangedDuringGet =
+                preferences.getInt(notificationActionVersionKey(userId), 0) != actionVersionAtRequest
+            if (action == "get" && (hasQueuedLocalAction || localActionChangedDuringGet)) {
                 // A background refresh must not overwrite a timer action already accepted
                 // locally from either the dashboard or the notification shade.
                 preferences.edit()
