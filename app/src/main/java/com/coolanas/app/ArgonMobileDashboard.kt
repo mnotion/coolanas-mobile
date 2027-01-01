@@ -238,7 +238,7 @@ private fun ArgonSubjectMenuAction(
 
 private fun argonDateKey(): String = LocalDate.now().toString()
 
-private fun updateArgonTimerNotification(
+internal fun updateArgonTimerNotification(
     context: Context,
     timer: StudyTimerState,
     clockOffsetMs: Long,
