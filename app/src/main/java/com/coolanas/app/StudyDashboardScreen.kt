@@ -807,6 +807,16 @@ fun StudyDashboardScreen(
                             background = if (timerPaused) Color(0xFFD6B84E) else Color(0xFF171717),
                             foreground = if (timerPaused) Color(0xFF17140A) else Color.White,
                             onClick = {
+                                scope.launch {
+                                    timerDigitsAlpha.snapTo(0.34f)
+                                    timerDigitsAlpha.animateTo(
+                                        1f,
+                                        animationSpec = tween(
+                                            640,
+                                            easing = CubicBezierEasing(0.16f, 1f, 0.30f, 1f)
+                                        )
+                                    )
+                                }
                                 runStopwatchAction(if (timerRunning) "pause" else "start")
                             },
                             icon = if (timerRunning) TimerControlIcon.Pause else TimerControlIcon.Play,
@@ -1135,7 +1145,7 @@ fun StudyDashboardScreen(
 
         AnimatedVisibility(
             visible = activePage != DashboardPage.GlassSettings &&
-                !(activePage == DashboardPage.Timer && timerRunning) && !focusMode,
+                !timerRunning && !focusMode,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp),
             enter = fadeIn(tween(420, easing = FastOutSlowInEasing)) +
                 slideInVertically(initialOffsetY = { it / 2 }, animationSpec = tween(520, easing = FastOutSlowInEasing)),
