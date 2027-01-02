@@ -974,6 +974,7 @@ fun StudyDashboardScreen(
                                         androidx.compose.foundation.interaction.MutableInteractionSource()
                                     },
                                     indication = null,
+                                    enabled = connectionOnline,
                                     onClick = {
                                         inlineEditingSubject?.let { finishInlineSubjectEdit(it) }
                                         selectedSubject = subject.name
@@ -1046,7 +1047,7 @@ fun StudyDashboardScreen(
                                     Surface(
                                         modifier = Modifier
                                             .size(22.dp)
-                                            .coolanasGlassClickable(shape = CircleShape, tint = Color(paletteColour)) {
+                                            .coolanasGlassClickable(shape = CircleShape, enabled = connectionOnline, tint = Color(paletteColour)) {
                                                 val updated = subjects.map {
                                                     if (it.name == subject.name) it.copy(color = index) else it
                                                 }
@@ -1063,7 +1064,7 @@ fun StudyDashboardScreen(
                                 }
                                 Text(
                                     "×",
-                                    modifier = Modifier.coolanasGlassClickable(shape = CircleShape) {
+                                    modifier = Modifier.coolanasGlassClickable(shape = CircleShape, enabled = connectionOnline) {
                                         saveSubjectChanges(subjects.filterNot { it.name == subject.name })
                                         colourEditingSubject = null
                                     }.padding(horizontal = 5.dp),
