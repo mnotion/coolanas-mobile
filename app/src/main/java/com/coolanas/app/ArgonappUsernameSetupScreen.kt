@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -75,7 +76,11 @@ private fun isArgonplatUsernameValid(value: String): Boolean {
 }
 
 @Composable
-fun ArgonappUsernameSetupScreen(userId: String, onSaved: (String) -> Unit) {
+fun ArgonappUsernameSetupScreen(
+    userId: String,
+    onSaved: (String) -> Unit,
+    onSignOut: () -> Unit
+) {
     val scope = rememberCoroutineScope()
     var username by remember(userId) { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -105,15 +110,28 @@ fun ArgonappUsernameSetupScreen(userId: String, onSaved: (String) -> Unit) {
         }
     }
 
-    Column(
-        modifier = Modifier.fillMaxSize().background(Color.White).padding(horizontal = 24.dp, vertical = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+    Box(
+        modifier = Modifier.fillMaxSize().background(Color.White)
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().widthIn(max = 360.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(start = 10.dp, top = 6.dp)
+                .size(48.dp)
+                .clickable(enabled = !busy, onClick = onSignOut),
+            contentAlignment = Alignment.Center
         ) {
+            Text("‹", color = Color.Black, fontSize = 42.sp, fontWeight = FontWeight.Normal)
+        }
+        Column(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().widthIn(max = 360.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
             Text("Choose your username", color = Color.Black, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
             Spacer(Modifier.height(12.dp))
             Text(

@@ -27,6 +27,9 @@ class TimerNotificationActionWorker(
         const val KEY_ACTION = "action"
         const val KEY_SUBJECT = "subject"
         const val KEY_VERSION = "version"
+        const val KEY_ACTION_AT_MS = "actionAtMs"
+        const val KEY_ANALYTICS_ALREADY_QUEUED = "analyticsAlreadyQueued"
+        const val KEY_RECORD_AS_OFFLINE = "recordAsOffline"
         const val ACTION_TIMER_STATE_CHANGED = "com.coolanas.app.TIMER_STATE_CHANGED"
         private const val ACTION_WORK_PREFIX = "argon-account-stopwatch-action-"
 
@@ -47,6 +50,9 @@ class TimerNotificationActionWorker(
                         .putString(KEY_ACTION, prepared.action)
                         .putString(KEY_SUBJECT, prepared.subject)
                         .putInt(KEY_VERSION, prepared.version)
+                        .putLong(KEY_ACTION_AT_MS, prepared.actionAtMs)
+                        .putBoolean(KEY_ANALYTICS_ALREADY_QUEUED, prepared.analyticsAlreadyQueued)
+                        .putBoolean(KEY_RECORD_AS_OFFLINE, prepared.recordAsOffline)
                         .build()
                 )
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 10, TimeUnit.SECONDS)
@@ -73,6 +79,9 @@ class TimerNotificationActionWorker(
         val action = inputData.getString(KEY_ACTION) ?: return Result.failure()
         val subject = inputData.getString(KEY_SUBJECT)
         val version = inputData.getInt(KEY_VERSION, -1)
+        val actionAtMs = inputData.getLong(KEY_ACTION_AT_MS, 0L).takeIf { it > 0L }
+        val analyticsAlreadyQueued = inputData.getBoolean(KEY_ANALYTICS_ALREADY_QUEUED, false)
+        val recordAsOffline = inputData.getBoolean(KEY_RECORD_AS_OFFLINE, false)
         if (version < 0 || action !in setOf("start", "pause", "reset")) return Result.failure()
 
         return try {
@@ -87,7 +96,15 @@ class TimerNotificationActionWorker(
             val repository = StudySyncManager(applicationContext)
 
             // Both the dashboard and notification invoke this exact account stopwatch RPC.
-            repository.accountStopwatchAction(userId, action, subject)
+            repository.accountStopwatchAction(
+                userId = userId,
+                action = action,
+                subjectForStart = subject,
+                actionAtMs = actionAtMs,
+                analyticsAlreadyQueued = analyticsAlreadyQueued,
+                recordAsOffline = recordAsOffline,
+                expectedActionVersion = version
+            )
             repository.reconcileLocalNotificationTimerAction(userId, version)
 
             val latest = repository.timerState(userId)

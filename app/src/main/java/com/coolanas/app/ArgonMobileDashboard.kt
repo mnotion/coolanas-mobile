@@ -300,6 +300,9 @@ fun StudyDashboardScreen(
     var timerActionsPending by remember(userId) {
         mutableIntStateOf(if (repository.hasPendingStopwatchAction(userId)) 1 else 0)
     }
+    var offlineRecordingDotVisible by remember(userId) {
+        mutableStateOf(repository.shouldShowOfflineRecordingDot(userId))
+    }
     var resetFeedback by remember(userId) { mutableStateOf(false) }
     var statusMessage by remember(userId) { mutableStateOf<String?>(null) }
     var avatar by remember(userId) { mutableStateOf<Bitmap?>(null) }
@@ -407,12 +410,17 @@ fun StudyDashboardScreen(
             selectedSubjectOverride = selectedSubject
         )
         if (prepared == null) {
-            statusMessage = "Select a subject before starting your study session."
+            statusMessage = if (selectedSubject.isNullOrBlank()) {
+                "Select a subject before starting your study session."
+            } else {
+                "Could not save the timer locally. Try again."
+            }
             return
         }
 
         timer = prepared.timer
         timerReady = true
+        offlineRecordingDotVisible = repository.shouldShowOfflineRecordingDot(userId)
         statusMessage = null
         timerActionVersion = prepared.version
         timerActionsPending = 1
@@ -452,6 +460,7 @@ fun StudyDashboardScreen(
                 clockOffsetMs = repository.cachedServerClockOffsetMs(userId)
                 timerReady = true
                 timerActionsPending = if (repository.hasPendingStopwatchAction(userId)) 1 else 0
+                offlineRecordingDotVisible = repository.shouldShowOfflineRecordingDot(userId)
                 updateArgonTimerNotification(
                     appContext,
                     timer,
@@ -533,6 +542,7 @@ fun StudyDashboardScreen(
             repository.loadProfileAvatar(userId, accountProfile.googleAvatarUrl)
         }
         withContext(Dispatchers.IO) { repository.syncPending(userId) }
+        offlineRecordingDotVisible = repository.shouldShowOfflineRecordingDot(userId)
     }
 
     LaunchedEffect(userId, syncVersion) {
@@ -555,12 +565,14 @@ fun StudyDashboardScreen(
                 subjectsEditable = loaded.editable
             }
             withContext(Dispatchers.IO) { repository.syncPending(userId) }
+            offlineRecordingDotVisible = repository.shouldShowOfflineRecordingDot(userId)
         }
     }
 
     LaunchedEffect(userId, activeSubject) {
         while (true) {
             now = System.currentTimeMillis()
+            offlineRecordingDotVisible = repository.shouldShowOfflineRecordingDot(userId)
             delay(250L)
         }
     }
@@ -1064,6 +1076,16 @@ fun StudyDashboardScreen(
                         }
                     }
                 }
+            }
+            if (offlineRecordingDotVisible) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(start = 14.dp, top = 14.dp)
+                        .size(6.dp)
+                        .background(Color(0xFFE53935), CircleShape)
+                        .zIndex(10f)
+                )
             }
         }
     }

@@ -53,6 +53,14 @@ class MainActivity : ComponentActivity() {
                 capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
             if (validated) signalNetworkSync()
         }
+
+        override fun onLost(network: Network) {
+            if (!studySyncManager.hasValidatedNetwork()) {
+                activeUserId?.let { userId ->
+                    runCatching { studySyncManager.markCurrentSessionOffline(userId) }
+                }
+            }
+        }
     }
 
     @OptIn(SupabaseExperimental::class)
@@ -223,6 +231,16 @@ class MainActivity : ComponentActivity() {
                                     onSaved = { username ->
                                         profileUsername = username
                                         accountProfile = accountProfile.copy(name = username)
+                                    },
+                                    onSignOut = {
+                                        scope.launch {
+                                            try {
+                                                SupabaseClientProvider.client.auth.signOut()
+                                                authError = null
+                                            } catch (_: Exception) {
+                                                reportAuthError("Could not sign out.")
+                                            }
+                                        }
                                     }
                                 )
                                 else -> StudyDashboardScreen(
@@ -273,6 +291,10 @@ class MainActivity : ComponentActivity() {
                 capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
             ) {
                 signalNetworkSync()
+            } else {
+                activeUserId?.let { userId ->
+                    runCatching { studySyncManager.markCurrentSessionOffline(userId) }
+                }
             }
         } catch (error: SecurityException) {
             Log.w(LOG_TAG, "Network state is unavailable; WorkManager will retry queued sync.", error)
@@ -284,16 +306,16 @@ class MainActivity : ComponentActivity() {
         activeUserId?.let { userId ->
             StudySyncWorker.enqueue(applicationContext, userId)
         }
+        super.onStop()
+    }
+
+    override fun onDestroy() {
         if (networkCallbackRegistered) {
             val connectivity = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
-            try {
-                connectivity.unregisterNetworkCallback(networkCallback)
-            } catch (_: Exception) {
-                // The callback may already have been removed by the system.
-            }
+            runCatching { connectivity.unregisterNetworkCallback(networkCallback) }
             networkCallbackRegistered = false
         }
-        super.onStop()
+        super.onDestroy()
     }
 
     private fun signalNetworkSync() {

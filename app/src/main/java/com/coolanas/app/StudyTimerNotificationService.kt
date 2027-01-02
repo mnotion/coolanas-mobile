@@ -5,10 +5,30 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.IBinder
 
 class StudyTimerNotificationService : Service() {
+    private var networkCallbackRegistered = false
+
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onLost(network: Network) {
+            if (!hasValidatedNetwork()) markRunningTimerOffline()
+        }
+
+        override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+            if (
+                capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            ) {
+                activeUserId()?.let { StudySyncWorker.enqueue(applicationContext, it) }
+            }
+        }
+    }
+
     companion object {
         @Volatile
         var isRunningForeground: Boolean = false
@@ -40,6 +60,16 @@ class StudyTimerNotificationService : Service() {
         }
     }
 
+    override fun onCreate() {
+        super.onCreate()
+        val connectivity = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
+        runCatching {
+            connectivity.registerDefaultNetworkCallback(networkCallback)
+            networkCallbackRegistered = true
+        }
+        if (!hasValidatedNetwork()) markRunningTimerOffline()
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -64,7 +94,30 @@ class StudyTimerNotificationService : Service() {
 
     override fun onDestroy() {
         isRunningForeground = false
+        if (networkCallbackRegistered) {
+            val connectivity = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
+            runCatching { connectivity.unregisterNetworkCallback(networkCallback) }
+            networkCallbackRegistered = false
+        }
         super.onDestroy()
+    }
+
+    private fun activeUserId(): String? =
+        getSharedPreferences("argonapp_timer_runtime", MODE_PRIVATE)
+            .getString("active_user_id", null)
+
+    private fun hasValidatedNetwork(): Boolean {
+        val connectivity = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
+        val active = connectivity.activeNetwork ?: return false
+        val capabilities = connectivity.getNetworkCapabilities(active) ?: return false
+        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }
+
+    private fun markRunningTimerOffline() {
+        activeUserId()?.let { userId ->
+            runCatching { StudySyncManager(applicationContext).markCurrentSessionOffline(userId) }
+        }
     }
 
     private fun buildTimerNotification(elapsedMs: Long, subject: String, isRunning: Boolean): Notification {

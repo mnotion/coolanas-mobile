@@ -72,8 +72,62 @@ data class StudyAnalyticsRecord(
     val durationMs: Long,
     val hourlyMs: Map<Int, Long>,
     val subject: String,
-    val eventId: String
+    val eventId: String,
+    val minuteMs: Map<Int, Long> = emptyMap(),
+    val timeZone: String? = null,
+    val startedAtMs: Long? = null,
+    val endedAtMs: Long? = null,
+    val offlineRecorded: Boolean = false
 )
+
+// Split a real interval on local calendar-day boundaries, preserving exact timestamps
+// as well as hour/minute buckets for the Argonplat analytics charts.
+internal fun splitStudyTimerInterval(
+    startAtMs: Long,
+    endAtMs: Long,
+    subject: String,
+    offlineRecorded: Boolean = false,
+    zone: ZoneId = ZoneId.systemDefault()
+): List<StudyAnalyticsRecord> {
+    if (endAtMs <= startAtMs) return emptyList()
+    val records = mutableListOf<StudyAnalyticsRecord>()
+    var cursor = startAtMs
+    while (cursor < endAtMs) {
+        val firstLocal = Instant.ofEpochMilli(cursor).atZone(zone)
+        val nextDay = firstLocal.toLocalDate().plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val dayEnd = min(endAtMs, nextDay)
+        val hourly = linkedMapOf<Int, Long>()
+        val minute = linkedMapOf<Int, Long>()
+        var minuteCursor = cursor
+        while (minuteCursor < dayEnd) {
+            val local = Instant.ofEpochMilli(minuteCursor).atZone(zone)
+            val nextMinute = local.truncatedTo(ChronoUnit.MINUTES).plusMinutes(1).toInstant().toEpochMilli()
+            val segmentEnd = min(dayEnd, max(minuteCursor + 1L, nextMinute))
+            val duration = segmentEnd - minuteCursor
+            hourly[local.hour] = (hourly[local.hour] ?: 0L) + duration
+            val minuteOfDay = local.hour * 60 + local.minute
+            minute[minuteOfDay] = (minute[minuteOfDay] ?: 0L) + duration
+            minuteCursor = segmentEnd
+        }
+        val duration = dayEnd - cursor
+        if (duration > 0L) {
+            records += StudyAnalyticsRecord(
+                date = firstLocal.toLocalDate().toString(),
+                durationMs = duration,
+                hourlyMs = hourly,
+                subject = subject,
+                eventId = "mobile_" + UUID.randomUUID().toString().replace("-", ""),
+                minuteMs = minute,
+                timeZone = zone.id,
+                startedAtMs = cursor,
+                endedAtMs = dayEnd,
+                offlineRecorded = offlineRecorded
+            )
+        }
+        cursor = dayEnd
+    }
+    return records
+}
 
 @Serializable
 data class StudyAnalyticsTask(
@@ -150,7 +204,10 @@ data class PreparedStopwatchAction(
     val action: String,
     val subject: String?,
     val timer: StudyTimerState,
-    val version: Int
+    val version: Int,
+    val actionAtMs: Long,
+    val analyticsAlreadyQueued: Boolean,
+    val recordAsOffline: Boolean
 )
 
 
@@ -190,6 +247,8 @@ class StudySyncManager(context: Context) {
     private fun initializedKey(userId: String) = key(userId, "subjects_initialized")
     private fun subjectsDirtyKey(userId: String) = key(userId, "subjects_dirty")
     private fun queueKey(userId: String) = key(userId, "analytics_queue")
+    private fun offlineSessionKey(userId: String) = key(userId, "offline_timer_session")
+    private fun analyticsCheckpointKey(userId: String) = key(userId, "analytics_checkpoint_ms")
     private fun terminalElapsedKey(userId: String) = key(userId, "account_stopwatch_elapsed_ms")
     private fun terminalStartedKey(userId: String) = key(userId, "account_stopwatch_started_at_ms")
     private fun terminalClockOffsetKey(userId: String) = key(userId, "account_stopwatch_clock_offset_ms")
@@ -222,6 +281,33 @@ class StudySyncManager(context: Context) {
     fun hasPendingStopwatchAction(userId: String): Boolean =
         preferences.contains(notificationPendingActionKey(userId))
 
+    fun markCurrentSessionOffline(userId: String) = synchronized(accountStateLock) {
+        val startedAt = timerState(userId).startedAtMs ?: return@synchronized
+        val checkpoint = preferences.getLong(analyticsCheckpointKey(userId), 0L)
+            .takeIf { it >= startedAt } ?: startedAt
+        val saved = preferences.edit()
+            .putBoolean(offlineSessionKey(userId), true)
+            .putLong(analyticsCheckpointKey(userId), checkpoint)
+            .commit()
+        if (!saved) throw IllegalStateException("Could not persist the offline timer checkpoint.")
+    }
+
+    fun shouldShowOfflineRecordingDot(userId: String): Boolean {
+        val current = timerState(userId)
+        if (
+            current.startedAtMs != null &&
+            !hasValidatedNetwork() &&
+            !preferences.getBoolean(offlineSessionKey(userId), false)
+        )
+            markCurrentSessionOffline(userId)
+        }
+        val activeOfflineSeconds = current.startedAtMs?.let { started ->
+            preferences.getBoolean(offlineSessionKey(userId), false) &&
+                (System.currentTimeMillis() + cachedServerClockOffsetMs(userId) - started) >= 1_000L
+        } ?: false
+        return activeOfflineSeconds || readAnalyticsQueue(userId).any { it.offlineRecorded }
+    }
+
     /**
      * The single optimistic state transition used by both the dashboard and notification actions.
      * "toggle" is resolved against the same cached timer state in either entry point.
@@ -249,6 +335,29 @@ class StudySyncManager(context: Context) {
         if (effectiveAction == "start" && subject.isNullOrBlank()) return@synchronized null
 
         val actionTimeMs = System.currentTimeMillis() + cachedServerClockOffsetMs(userId)
+        val offlineAtTap = !hasValidatedNetwork()
+        val offlineSession = preferences.getBoolean(offlineSessionKey(userId), false)
+        val recordAsOffline = offlineAtTap || offlineSession
+        val checkpoint = preferences.getLong(analyticsCheckpointKey(userId), 0L).takeIf { it > 0L }
+        val sessionStartedAtMs = current.startedAtMs
+        val intervalStart = sessionStartedAtMs?.let { started ->
+            max(started, min(checkpoint ?: started, actionTimeMs))
+        }
+        val locallyQueuedRecords = if (
+            effectiveAction in setOf("pause", "reset") &&
+            recordAsOffline &&
+            intervalStart != null &&
+            actionTimeMs > intervalStart
+        ) {
+            splitStudyTimerInterval(
+                intervalStart,
+                actionTimeMs,
+                subject ?: "Unassigned",
+                offlineRecorded = true
+            )
+        } else {
+            emptyList()
+        }
         val next = argonOptimisticTimerState(
             current = current,
             action = effectiveAction,
@@ -275,8 +384,28 @@ class StudySyncManager(context: Context) {
             editor.remove(runningSubjectKey(userId))
                 .remove(notificationPendingSubjectKey(userId))
         }
-        editor.apply()
-        PreparedStopwatchAction(effectiveAction, subject, next, version)
+        if (effectiveAction == "start" && next.startedAtMs != null) {
+            editor.putLong(analyticsCheckpointKey(userId), next.startedAtMs)
+            if (offlineAtTap) editor.putBoolean(offlineSessionKey(userId), true)
+            else editor.remove(offlineSessionKey(userId))
+        } else if (effectiveAction in setOf("pause", "reset")) {
+            editor.remove(offlineSessionKey(userId))
+        }
+        if (locallyQueuedRecords.isNotEmpty()) {
+            val queue = readAnalyticsQueue(userId).toMutableList()
+            queue.addAll(locallyQueuedRecords)
+            editor.putString(queueKey(userId), encodeAnalyticsQueue(queue))
+        }
+        if (!editor.commit()) return@synchronized null
+        PreparedStopwatchAction(
+            action = effectiveAction,
+            subject = subject,
+            timer = next,
+            version = version,
+            actionAtMs = actionTimeMs,
+            analyticsAlreadyQueued = locallyQueuedRecords.isNotEmpty(),
+            recordAsOffline = recordAsOffline
+        )
     }
 
     fun reconcileLocalNotificationTimerAction(userId: String, completedVersion: Int): Boolean =
@@ -375,20 +504,32 @@ class StudySyncManager(context: Context) {
     suspend fun accountStopwatchAction(
         userId: String,
         action: String,
-        subjectForStart: String? = null
+        subjectForStart: String? = null,
+        actionAtMs: Long? = null,
+        analyticsAlreadyQueued: Boolean = false,
+        recordAsOffline: Boolean = false,
+        expectedActionVersion: Int? = null
     ): AccountStopwatchActionResult = withContext(Dispatchers.IO) {
         require(action in setOf("get", "start", "pause", "reset")) {
             "Unsupported stopwatch action."
         }
-        // Snapshot the local action version before the network request. A late get
-        // response must not replace a newer notification/dashboard action.
-        val actionVersionAtRequest = stopwatchActionVersion(userId)
-        val response = SupabaseClientProvider.client.postgrest.rpc(
-            function = "coolanas_account_stopwatch_action",
-            parameters = buildJsonObject {
-                put("p_action", JsonPrimitive(action))
-            }
-        )
+        val actionVersionAtRequest = expectedActionVersion ?: stopwatchActionVersion(userId)
+        val requestedActionAtMs = actionAtMs
+            ?: (System.currentTimeMillis() + cachedServerClockOffsetMs(userId))
+        val response = if (action == "get") {
+            SupabaseClientProvider.client.postgrest.rpc(
+                function = "coolanas_account_stopwatch_action",
+                parameters = buildJsonObject { put("p_action", JsonPrimitive(action)) }
+            )
+        } else {
+            SupabaseClientProvider.client.postgrest.rpc(
+                function = "coolanas_account_stopwatch_action_at",
+                parameters = buildJsonObject {
+                    put("p_action", JsonPrimitive(action))
+                    put("p_action_at", JsonPrimitive(Instant.ofEpochMilli(requestedActionAtMs).toString()))
+                }
+            )
+        }
         val row = response.decodeList<AccountStopwatchTerminalRow>().firstOrNull()
             ?: throw IllegalStateException("The account stopwatch terminal returned no state.")
         val serverNowMs = Instant.parse(row.serverNow).toEpochMilli()
@@ -397,30 +538,42 @@ class StudySyncManager(context: Context) {
             runCatching { Instant.parse(it).toEpochMilli() }.getOrNull()
         }
         val serverClockOffsetMs = serverNowMs - System.currentTimeMillis()
+        val effectiveActionAtMs = min(requestedActionAtMs, serverNowMs)
 
         synchronized(accountStateLock) {
             val hasQueuedLocalAction = preferences.contains(notificationPendingActionKey(userId))
             val localActionChangedDuringGet =
                 preferences.getInt(notificationActionVersionKey(userId), 0) != actionVersionAtRequest
             if (action == "get" && (hasQueuedLocalAction || localActionChangedDuringGet)) {
-                // A background refresh must not overwrite a timer action already accepted
-                // locally from either the dashboard or the notification shade.
                 preferences.edit()
                     .putLong(terminalClockOffsetKey(userId), serverClockOffsetMs)
-                    .apply()
+                    .commit()
             } else {
                 val storedRunningSubject = preferences.getString(runningSubjectKey(userId), null)
                 val selected = preferences.getString(selectedSubjectKey(userId), null)
                 val previousCachedStart = preferences.getLong(terminalStartedKey(userId), 0L).takeIf { it > 0L }
                 val isNewRunningSession = startedAtMs != null && previousCachedStart != startedAtMs
                 val subjectToRecord = subjectForStart ?: storedRunningSubject ?: selected ?: "Unassigned"
+                val checkpoint = preferences.getLong(analyticsCheckpointKey(userId), 0L).takeIf { it > 0L }
+                val recordStart = previousStartedAtMs?.let { previousStart ->
+                    checkpoint?.takeIf { it >= previousStart && it <= effectiveActionAtMs } ?: previousStart
+                }
+                val recordEnd = recordStart?.let { max(it, effectiveActionAtMs) }
                 val completedRecords = if (
                     action in setOf("pause", "reset") &&
                     row.actionChanged &&
-                    previousStartedAtMs != null &&
-                    serverNowMs > previousStartedAtMs
+                    !analyticsAlreadyQueued &&
+                    recordStart != null &&
+                    recordEnd != null &&
+                    recordEnd > recordStart
                 ) {
-                    splitInterval(previousStartedAtMs, serverNowMs, subjectToRecord)
+                    splitStudyTimerInterval(
+                        recordStart,
+                        recordEnd,
+                        subjectToRecord,
+                        offlineRecorded = recordAsOffline ||
+                            preferences.getBoolean(offlineSessionKey(userId), false)
+                    )
                 } else {
                     emptyList()
                 }
@@ -439,15 +592,29 @@ class StudySyncManager(context: Context) {
                     val chosen = subjectForStart?.takeIf { it.isNotBlank() } ?: selected
                     if (chosen != null) editor.putString(runningSubjectKey(userId), chosen)
                     else editor.remove(runningSubjectKey(userId))
+                    if (!localActionChangedDuringGet) {
+                        val storedCheckpoint = preferences.getLong(analyticsCheckpointKey(userId), 0L)
+                        if (storedCheckpoint <= startedAtMs) {
+                            editor.putLong(analyticsCheckpointKey(userId), startedAtMs)
+                        }
+                    }
                 } else if (startedAtMs == null) {
                     editor.remove(runningSubjectKey(userId))
                 } else if (startedAtMs != null && (storedRunningSubject == null || isNewRunningSession)) {
-                    // A timer started on another Coolanas client has no subject column
-                    // in the terminal, so capture this device's selected subject for analytics.
                     editor.putString(runningSubjectKey(userId), selected ?: "Unassigned")
                 }
                 if (completedRecords.isNotEmpty()) {
                     editor.putString(queueKey(userId), encodeAnalyticsQueue(queue))
+                }
+                if (
+                    action in setOf("pause", "reset") &&
+                    !localActionChangedDuringGet
+                ) {
+                    val storedCheckpoint = preferences.getLong(analyticsCheckpointKey(userId), 0L)
+                    if (storedCheckpoint <= effectiveActionAtMs) {
+                        editor.remove(analyticsCheckpointKey(userId))
+                            .remove(offlineSessionKey(userId))
+                    }
                 }
                 if (!editor.commit()) {
                     throw IllegalStateException("Could not persist the stopwatch cache and completed analytics.")
@@ -839,6 +1006,11 @@ class StudySyncManager(context: Context) {
                 return@withLock false
             }
             try {
+                if (preferences.getBoolean(offlineSessionKey(userId), false)) {
+                    // Refresh the cached server clock but leave a locally queued action intact.
+                    runCatching { accountStopwatchAction(userId, "get") }
+                    checkpointRunningOfflineSession(userId)
+                }
                 if (preferences.getBoolean(subjectsDirtyKey(userId), false)) {
                     syncSubjects(userId)
                 }
@@ -849,6 +1021,30 @@ class StudySyncManager(context: Context) {
                 false
             }
         }
+
+    private fun checkpointRunningOfflineSession(userId) = synchronized(accountStateLock) {
+        if (!preferences.getBoolean(offlineSessionKey(userId), false)) return@synchronized
+        val current = timerState(userId)
+        val startedAt = current.startedAtMs
+        if (startedAt == null) {
+            preferences.edit().remove(offlineSessionKey(userId)).commit()
+            return@synchronized
+        }
+        val storedCheckpoint = preferences.getLong(analyticsCheckpointKey(userId), 0L)
+        val checkpoint = max(startedAt, storedCheckpoint.takeIf { it > 0L } ?: startedAt)
+        val endAt = max(checkpoint, System.currentTimeMillis() + cachedServerClockOffsetMs(userId))
+        val subject = current.runningSubject ?: current.selectedSubject ?: "Unassigned"
+        val records = splitStudyTimerInterval(checkpoint, endAt, subject, offlineRecorded = true)
+        val queue = readAnalyticsQueue(userId).toMutableList()
+        queue.addAll(records)
+        val editor = preferences.edit()
+            .putLong(analyticsCheckpointKey(userId), endAt)
+            .remove(offlineSessionKey(userId))
+        if (records.isNotEmpty()) editor.putString(queueKey(userId), encodeAnalyticsQueue(queue))
+        if (!editor.commit()) {
+            throw IllegalStateException("Could not persist the offline study-time checkpoint.")
+        }
+    }
 
     private suspend fun syncSubjects(userId: String) {
         val snapshot = cachedSubjects(userId) ?: defaultSubjects
@@ -891,6 +1087,15 @@ class StudySyncManager(context: Context) {
                                     put(hour.toString(), JsonPrimitive(duration))
                                 }
                             })
+                            put("minuteMs", buildJsonObject {
+                                record.minuteMs.forEach { (minute, duration) ->
+                                    put(minute.toString(), JsonPrimitive(duration))
+                                }
+                            })
+                            record.timeZone?.let { put("timeZone", JsonPrimitive(it)) }
+                            record.startedAtMs?.let { put("startedAt", JsonPrimitive(Instant.ofEpochMilli(it).toString())) }
+                            record.endedAtMs?.let { put("endedAt", JsonPrimitive(Instant.ofEpochMilli(it).toString())) }
+                            put("offlineRecorded", JsonPrimitive(record.offlineRecorded))
                         })
                     }
                 })
@@ -904,7 +1109,7 @@ class StudySyncManager(context: Context) {
         }
     }
 
-    private fun hasValidatedNetwork(): Boolean {
+    fun hasValidatedNetwork(): Boolean {
         val connectivity = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val network = connectivity.activeNetwork ?: return false
         val capabilities = connectivity.getNetworkCapabilities(network) ?: return false
@@ -972,39 +1177,6 @@ class StudySyncManager(context: Context) {
             .take(40)
             .toList()
 
-    private fun splitInterval(startAt: Long, endAt: Long, subject: String): List<StudyAnalyticsRecord> {
-        val zone = ZoneId.systemDefault()
-        val records = mutableListOf<StudyAnalyticsRecord>()
-        var cursor = startAt
-        while (cursor < endAt) {
-            val firstHour = Instant.ofEpochMilli(cursor).atZone(zone)
-            val dateEnd = firstHour.toLocalDate().plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-            val dayEnd = min(endAt, dateEnd)
-            val hourly = linkedMapOf<Int, Long>()
-            var hourCursor = cursor
-            while (hourCursor < dayEnd) {
-                val hourDate = Instant.ofEpochMilli(hourCursor).atZone(zone)
-                val nextHour = hourDate.truncatedTo(ChronoUnit.HOURS).plusHours(1).toInstant().toEpochMilli()
-                val segmentEnd = min(dayEnd, max(hourCursor + 1L, nextHour))
-                val hour = hourDate.hour
-                hourly[hour] = (hourly[hour] ?: 0L) + (segmentEnd - hourCursor)
-                hourCursor = segmentEnd
-            }
-            val duration = hourly.values.sum()
-            if (duration > 0L) {
-                records += StudyAnalyticsRecord(
-                    date = firstHour.toLocalDate().toString(),
-                    durationMs = duration,
-                    hourlyMs = hourly,
-                    subject = subject,
-                    eventId = "mobile_" + UUID.randomUUID().toString().replace("-", "")
-                )
-            }
-            cursor = dayEnd
-        }
-        return records
-    }
-
     private fun readAnalyticsQueue(userId: String): List<StudyAnalyticsRecord> {
         return try {
             val raw = preferences.getString(queueKey(userId), "[]") ?: "[]"
@@ -1015,12 +1187,34 @@ class StudySyncManager(context: Context) {
                 val subject = obj["subject"]?.jsonPrimitive?.contentOrNull ?: "Unassigned"
                 val eventId = obj["eventId"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
                 val hourly = (obj["hourlyMs"] as? JsonObject)?.mapNotNull { (hour, value) ->
-                    val hourNumber = hour.toIntOrNull() ?: return@mapNotNull null
-                    val milliseconds = value.jsonPrimitive.longOrNull ?: return@mapNotNull null
+                    val hourNumber = hour.toIntOrNull()?.takeIf { it in 0..23 } ?: return@mapNotNull null
+                    val milliseconds = value.jsonPrimitive.longOrNull?.takeIf { it >= 0L } ?: return@mapNotNull null
                     hourNumber to milliseconds
                 }?.toMap() ?: emptyMap()
+                val minutes = (obj["minuteMs"] as? JsonObject)?.mapNotNull { (minute, value) ->
+                    val minuteNumber = minute.toIntOrNull()?.takeIf { it in 0..1439 } ?: return@mapNotNull null
+                    val milliseconds = value.jsonPrimitive.longOrNull?.takeIf { it >= 0L } ?: return@mapNotNull null
+                    minuteNumber to milliseconds
+                }?.toMap() ?: emptyMap()
+                val zone = obj["timeZone"]?.jsonPrimitive?.contentOrNull?.takeIf {
+                    runCatching { ZoneId.of(it) }.isSuccess
+                }
+                val startedAt = obj["startedAtMs"]?.jsonPrimitive?.longOrNull
+                val endedAt = obj["endedAtMs"]?.jsonPrimitive?.longOrNull
+                val validBounds = startedAt != null && endedAt != null && endedAt > startedAt
                 if (duration <= 0L || eventId.isBlank()) null
-                else StudyAnalyticsRecord(date, duration, hourly, subject, eventId)
+                else StudyAnalyticsRecord(
+                    date = date,
+                    durationMs = duration,
+                    hourlyMs = hourly,
+                    subject = subject,
+                    eventId = eventId,
+                    minuteMs = minutes,
+                    timeZone = zone,
+                    startedAtMs = if (validBounds) startedAt else null,
+                    endedAtMs = if (validBounds) endedAt else null,
+                    offlineRecorded = obj["offlineRecorded"]?.jsonPrimitive?.booleanOrNull == true
+                )
             }
         } catch (_: Exception) {
             emptyList()
@@ -1039,6 +1233,15 @@ class StudySyncManager(context: Context) {
                         put(hour.toString(), JsonPrimitive(duration))
                     }
                 })
+                put("minuteMs", buildJsonObject {
+                    record.minuteMs.forEach { (minute, duration) ->
+                        put(minute.toString(), JsonPrimitive(duration))
+                    }
+                })
+                record.timeZone?.let { put("timeZone", JsonPrimitive(it)) }
+                record.startedAtMs?.let { put("startedAtMs", JsonPrimitive(it)) }
+                record.endedAtMs?.let { put("endedAtMs", JsonPrimitive(it)) }
+                put("offlineRecorded", JsonPrimitive(record.offlineRecorded))
             }
         }).toString()
 }
