@@ -4,12 +4,12 @@ on:
   push:
     branches: [main, feat/argon-mobile-dashboard]
   workflow_dispatch:
-  inputs:
-    bump_version:
-      description: "Increment the Android version before building"
-      required: false
-      type: boolean
-      default: false
+    inputs:
+      bump_version:
+        description: "Increment the Android version before building"
+        required: false
+        type: boolean
+        default: false
 
 concurrency:
   group: android-apk-${{ github.ref }}
