@@ -381,6 +381,9 @@ fun StudyDashboardScreen(
                 reconnecting = false
                 greenConnectedUntil = 0L
                 subjectsEditable = false
+                inlineEditingSubject = null
+                colourEditingSubject = null
+                subjectMenu = null
             } else if (wasOffline) {
                 wasOffline = false
                 subjectsEditable = true
@@ -977,6 +980,7 @@ fun StudyDashboardScreen(
                             modifier = Modifier
                                 .coolanasLiquidGlass(shape = CircleShape, opacityMultiplier = 0.92f)
                                 .clip(CircleShape)
+                                .alpha(if (connectionOnline) 1f else 0.35f)
                                 .combinedClickable(
                                     interactionSource = remember(subject.name) {
                                         androidx.compose.foundation.interaction.MutableInteractionSource()
@@ -1154,7 +1158,7 @@ fun StudyDashboardScreen(
                 Surface(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(top = 94.dp, end = 18.dp)
+                        .padding(top = 82.dp, end = 18.dp)
                         .width(270.dp)
                         .coolanasLiquidGlass(shape = RoundedCornerShape(22.dp), opacityMultiplier = 1f)
                         .clip(RoundedCornerShape(22.dp))
