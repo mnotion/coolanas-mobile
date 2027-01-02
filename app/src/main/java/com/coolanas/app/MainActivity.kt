@@ -124,13 +124,25 @@ class MainActivity : ComponentActivity() {
                                     )
                                     authenticatedUserId = userId
                                     activeUserId = userId
-                                    if (userId != null) StudySyncWorker.enqueue(applicationContext, userId)
+                                    if (userId != null) {
+                                        cachedAccountPrefs.edit()
+                                            .putString(CACHED_USER_ID, userId)
+                                            .putString(CACHED_NAME, accountProfile.name)
+                                            .putString(CACHED_EMAIL, accountProfile.email)
+                                            .putString(CACHED_AVATAR_URL, accountProfile.googleAvatarUrl)
+                                            .apply()
+                                        StudySyncWorker.enqueue(applicationContext, userId)
+                                    }
                                 }
                                 is SessionStatus.NotAuthenticated -> {
-                                    authenticatedUserId = null
-                                    activeUserId = null
-                                    StudyTimerNotificationService.hide(applicationContext)
-                                    accountProfile = CoolanasAccountProfile()
+                                    // Keep the locally cached account if token refresh cannot run offline.
+                                    if (studySyncManager.hasValidatedNetwork()) {
+                                        authenticatedUserId = null
+                                        activeUserId = null
+                                        cachedAccountPrefs.edit().clear().apply()
+                                        StudyTimerNotificationService.hide(applicationContext)
+                                        accountProfile = CoolanasAccountProfile()
+                                    }
                                 }
                                 else -> Unit
                             }
