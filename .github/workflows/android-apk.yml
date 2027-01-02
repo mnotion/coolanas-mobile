@@ -40,17 +40,20 @@ jobs:
         run: chmod +x ./gradlew
       - name: Set next APK version
         run: |
-          git fetch --tags origin
           CURRENT_VERSION="$(awk '/^[[:space:]]*versionCode = [0-9]+/ { gsub(/[^0-9]/, ""); print; exit }' app/build.gradle.kts)"
-          LAST_RELEASE_VERSION="$(git tag -l 'argonplat-android-v*' | awk -F-v '/argonplat-android-v/ { print $NF }' | sort -n | tail -n1)"
-          BASE_VERSION="${CURRENT_VERSION:-12}"
-          if [ -n "$LAST_RELEASE_VERSION" ] && [ "$LAST_RELEASE_VERSION" -gt "$BASE_VERSION" ]; then
-            BASE_VERSION="$LAST_RELEASE_VERSION"
+          if [ -z "$CURRENT_VERSION" ]; then
+            echo "Could not read current Android versionCode."
+            exit 1
           fi
-          NEXT_VERSION="$((BASE_VERSION + 1))"
+          NEXT_VERSION="$((CURRENT_VERSION + 1))"
           NEXT_MINOR="$((NEXT_VERSION - 10))"
           sed -i -E "s/^[[:space:]]*versionCode = [0-9]+/        versionCode = $NEXT_VERSION/" app/build.gradle.kts
-          sed -i -E "s/^[[:space:]]*versionName = \"[^\"]+\"/        versionName = \"1.$NEXT_MINOR.0\"/" app/build.gradle.kts
+          sed -i -E "s/^[[:space:]]*versionName = \\"[^\\"]+\\"/        versionName = \\"1.$NEXT_MINOR.0\\"/" app/build.gradle.kts
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/build.gradle.kts
+          git commit -m "Bump Android version to v$NEXT_VERSION [skip ci]"
+          git push
           echo "Building Argonplat v$NEXT_VERSION"
       - name: Build debug APK
         run: ./gradlew --no-daemon :app:assembleDebug

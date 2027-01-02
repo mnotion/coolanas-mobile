@@ -13,6 +13,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -25,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import com.coolanas.app.ui.theme.ArgonappTheme
 import io.github.jan.supabase.annotations.SupabaseExperimental
@@ -68,13 +71,14 @@ class MainActivity : ComponentActivity() {
             var usernameRefresh by remember { mutableIntStateOf(0) }
             var authError by remember { mutableStateOf<String?>(null) }
             var authSessionReady by remember { mutableStateOf(false) }
+            var launchOverlayVisible by remember { mutableStateOf(true) }
             var syncTrigger by remember { mutableIntStateOf(0) }
             val scope = rememberCoroutineScope()
             SideEffect {
-                val systemBarColor = if (authSessionReady) android.graphics.Color.WHITE else android.graphics.Color.BLACK
+                val systemBarColor = if (launchOverlayVisible) android.graphics.Color.BLACK else android.graphics.Color.WHITE
                 window.statusBarColor = systemBarColor
                 window.navigationBarColor = systemBarColor
-                window.decorView.systemUiVisibility = if (authSessionReady) {
+                window.decorView.systemUiVisibility = if (!launchOverlayVisible) {
                     View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
                 } else {
                     0
@@ -176,6 +180,13 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                LaunchedEffect(authSessionReady) {
+                    if (authSessionReady) {
+                        delay(720L)
+                        launchOverlayVisible = false
+                    }
+                }
+
                 LaunchedEffect(authenticatedUserId, usernameRefresh) {
                     val userId = authenticatedUserId
                     if (userId != null) {
@@ -195,43 +206,51 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize().testTag("app-root"),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    val userId = authenticatedUserId
-                    when {
-                        !authSessionReady -> ArgonappLaunchScreen()
-                        userId != null -> when {
-                            profileLoading -> ArgonappProfileLoadingScreen()
-                            profileLoadError != null -> ArgonappProfileLoadingScreen(
-                                message = profileLoadError,
-                                onRetry = { usernameRefresh++ }
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        val userId = authenticatedUserId
+                        when {
+                            !authSessionReady -> Box(
+                                modifier = Modifier.fillMaxSize().background(Color.White)
                             )
-                            profileUsername.isNullOrBlank() -> ArgonappUsernameSetupScreen(
-                                userId = userId,
-                                onSaved = { username ->
-                                    profileUsername = username
-                                    accountProfile = accountProfile.copy(name = username)
-                                }
-                            )
-                            else -> StudyDashboardScreen(
-                                userId = userId,
-                                repository = studySyncManager,
-                                syncVersion = syncTrigger,
-                                accountProfile = accountProfile,
-                                onSignOut = {
-                                    scope.launch {
-                                        try {
-                                            SupabaseClientProvider.client.auth.signOut()
-                                            authError = null
-                                        } catch (_: Exception) {
-                                            reportAuthError("Could not sign out.")
+                            userId != null -> when {
+                                profileLoading -> ArgonappProfileLoadingScreen()
+                                profileLoadError != null -> ArgonappProfileLoadingScreen(
+                                    message = profileLoadError,
+                                    onRetry = { usernameRefresh++ }
+                                )
+                                profileUsername.isNullOrBlank() -> ArgonappUsernameSetupScreen(
+                                    userId = userId,
+                                    onSaved = { username ->
+                                        profileUsername = username
+                                        accountProfile = accountProfile.copy(name = username)
+                                    }
+                                )
+                                else -> StudyDashboardScreen(
+                                    userId = userId,
+                                    repository = studySyncManager,
+                                    syncVersion = syncTrigger,
+                                    accountProfile = accountProfile,
+                                    onSignOut = {
+                                        scope.launch {
+                                            try {
+                                                SupabaseClientProvider.client.auth.signOut()
+                                                authError = null
+                                            } catch (_: Exception) {
+                                                reportAuthError("Could not sign out.")
+                                            }
                                         }
                                     }
-                                }
+                                )
+                            }
+                            else -> ArgonappAuthScreen(
+                                externalError = authError,
+                                onDismissExternalError = { authError = null }
                             )
                         }
-                        else -> ArgonappAuthScreen(
-                            externalError = authError,
-                            onDismissExternalError = { authError = null }
-                        )
+
+                        if (launchOverlayVisible) {
+                            ArgonappLaunchScreen(visible = !authSessionReady)
+                        }
                     }
                 }
             }

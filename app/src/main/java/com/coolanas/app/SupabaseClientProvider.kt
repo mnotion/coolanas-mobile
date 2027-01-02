@@ -2,6 +2,7 @@ package com.coolanas.app
 
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.auth.Auth
+import io.github.jan.supabase.auth.ExternalAuthAction
 import io.github.jan.supabase.auth.FlowType
 import io.github.jan.supabase.functions.Functions
 import io.github.jan.supabase.postgrest.Postgrest
@@ -21,6 +22,7 @@ object SupabaseClientProvider {
             flowType = FlowType.PKCE
             scheme = AUTH_REDIRECT_SCHEME
             host = AUTH_REDIRECT_HOST
+            defaultExternalAuthAction = ExternalAuthAction.CustomTabs()
         }
         install(Functions)
         install(Postgrest)

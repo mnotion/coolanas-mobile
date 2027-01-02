@@ -8,7 +8,6 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateDpAsState
@@ -162,14 +161,8 @@ fun ArgonappAuthScreen(
     fun startSocial(provider: String) {
         runAuth {
             when (provider) {
-                "google" -> SupabaseClientProvider.client.auth.signInWith(
-                    Google,
-                    redirectUrl = SupabaseClientProvider.AUTH_REDIRECT_URL
-                )
-                "discord" -> SupabaseClientProvider.client.auth.signInWith(
-                    Discord,
-                    redirectUrl = SupabaseClientProvider.AUTH_REDIRECT_URL
-                ) {
+                "google" -> SupabaseClientProvider.client.auth.signInWith(Google)
+                "discord" -> SupabaseClientProvider.client.auth.signInWith(Discord) {
                     // Keep Discord identities distinct from accounts that happen to
                     // share a verified email address, matching the web sign-in flow.
                     scopes.add("identify")
@@ -186,12 +179,12 @@ fun ArgonappAuthScreen(
                     .fillMaxWidth()
                     .heightIn(min = viewportHeight)
                     .padding(horizontal = 20.dp, vertical = 20.dp)
-                    .offset(y = (-22).dp),
+                    .offset(y = (-34).dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                ArgonappWordmark(fontSize = 44.sp)
-                Spacer(Modifier.height(24.dp))
+                ArgonappWordmark(fontSize = 38.sp)
+                Spacer(Modifier.height(21.dp))
 
         AuthModeSwitch(
             signUpMode = signUpMode,
@@ -325,44 +318,49 @@ internal fun ArgonappWordmark(
 
 @Composable
 private fun ArgonappCounterReel(fontSize: TextUnit, color: Color) {
-    val reelPosition = remember { Animatable(0f) }
-    val lineHeightDp = fontSize.value.dp
+    var digit by remember { mutableIntStateOf(0) }
+
     LaunchedEffect(Unit) {
         while (true) {
-            delay(420L)
-            val nextPosition = reelPosition.value + 1f
-            reelPosition.animateTo(
-                targetValue = nextPosition,
-                animationSpec = tween(durationMillis = 580, easing = FastOutSlowInEasing)
-            )
-            if (nextPosition >= 10f) reelPosition.snapTo(0f)
+            delay(1_000L)
+            digit = (digit + 1) % 10
         }
     }
+
+    val digitHeight = (fontSize.value * 1.18f).dp
     Box(
         modifier = Modifier
             .offset(y = (-2).dp)
-            .width((fontSize.value * 0.59f).dp)
-            .height(lineHeightDp)
+            .width((fontSize.value * 0.74f).dp)
+            .height(digitHeight)
             .clipToBounds(),
-        contentAlignment = Alignment.TopCenter
+        contentAlignment = Alignment.Center
     ) {
-        Column(
-            modifier = Modifier.offset(y = (-reelPosition.value * lineHeightDp.value).dp)
-        ) {
-            repeat(11) { index ->
-                Text(
-                    text = (index % 10).toString(),
-                    modifier = Modifier.fillMaxWidth().height(lineHeightDp),
-                    color = color,
-                    fontSize = fontSize,
-                    lineHeight = fontSize,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontFamily = FontFamily.SansSerif,
-                    letterSpacing = (-1.8).sp,
-                    textAlign = TextAlign.Center,
-                    style = TextStyle(fontFeatureSettings = "tnum")
-                )
-            }
+        AnimatedContent(
+            targetState = digit,
+            modifier = Modifier.fillMaxSize(),
+            transitionSpec = {
+                (slideInVertically(
+                    animationSpec = tween(240, easing = FastOutSlowInEasing)
+                ) { height -> height / 2 } + fadeIn(tween(160))) togetherWith
+                    (slideOutVertically(
+                        animationSpec = tween(240, easing = FastOutSlowInEasing)
+                    ) { height -> -height / 2 } + fadeOut(tween(160)))
+            },
+            label = "argonapp-wordmark-digit"
+        ) { displayedDigit ->
+            Text(
+                text = displayedDigit.toString(),
+                modifier = Modifier.fillMaxWidth(),
+                color = color,
+                fontSize = fontSize,
+                lineHeight = fontSize,
+                fontWeight = FontWeight.ExtraBold,
+                fontFamily = FontFamily.SansSerif,
+                letterSpacing = (-1.8).sp,
+                textAlign = TextAlign.Center,
+                style = TextStyle(fontFeatureSettings = "tnum")
+            )
         }
     }
 }
