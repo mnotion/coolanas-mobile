@@ -686,7 +686,7 @@ fun StudyDashboardScreen(
             if (!validatedNetwork) {
                 addSubjectDialog = false
                 editingSubject = null
-                subjectMenu = null
+                // Keep the subject action menu visible; its edit actions are disabled and greyed out offline.
                 colourMenuSubject = null
             }
             delay(250L)
