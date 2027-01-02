@@ -338,27 +338,84 @@ fun StudyDashboardScreen(
     }
 
     LaunchedEffect(userId, syncVersion) {
-        if (syncVersion > 0) {
-            try {
-                val terminal = withContext(Dispatchers.IO) {
-                    repository.accountStopwatchAction(userId, "get")
+        if (syncVersion > 0 && repository.hasValidatedNetwork()) {
+            if (repository.hasOfflineStopwatchChanges(userId) && timer.startedAtMs == null) {
+                val synced = withContext(Dispatchers.IO) {
+                    repository.reconcileOfflineStopwatch(userId)
                 }
-                timer = terminal.timer
-                serverClockOffsetMs = terminal.serverClockOffsetMs
-                updateStudyTimerNotification(appContext, terminal.timer, terminal.serverClockOffsetMs, selectedSubject)
-                stopwatchReady = true
-                stopwatchError = null
-            } catch (error: Exception) {
-                stopwatchError = error.message ?: "Your account stopwatch could not refresh."
+                if (synced) {
+                    timer = repository.timerState(userId)
+                    serverClockOffsetMs = repository.cachedServerClockOffsetMs(userId)
+                }
+            } else if (!repository.hasOfflineStopwatchChanges(userId)) {
+                try {
+                    val terminal = withContext(Dispatchers.IO) {
+                        repository.accountStopwatchAction(userId, "get")
+                    }
+                    timer = terminal.timer
+                    serverClockOffsetMs = terminal.serverClockOffsetMs
+                    updateStudyTimerNotification(appContext, terminal.timer, terminal.serverClockOffsetMs, selectedSubject)
+                    stopwatchReady = true
+                    stopwatchError = null
+                } catch (_: Exception) {
+                    stopwatchReady = true
+                }
             }
             val loadedSubjects = withContext(Dispatchers.IO) { repository.loadSubjects(userId) }
             subjects = loadedSubjects.subjects
-            subjectsEditable = loadedSubjects.editable
+            subjectsEditable = true
             avatar = withContext(Dispatchers.IO) {
                 repository.loadProfileAvatar(userId, accountProfile.googleAvatarUrl)
             }
             withContext(Dispatchers.IO) { repository.syncPending(userId) }
         }
+    }
+
+    LaunchedEffect(userId) {
+        var wasOffline = !repository.hasValidatedNetwork()
+        while (true) {
+            val online = repository.hasValidatedNetwork()
+            connectionOnline = online
+            if (!online) {
+                wasOffline = true
+                reconnecting = false
+                greenConnectedUntil = 0L
+                subjectsEditable = false
+            } else if (wasOffline) {
+                wasOffline = false
+                reconnecting = true
+                val synced = withContext(Dispatchers.IO) {
+                    if (repository.hasOfflineStopwatchChanges(userId) && repository.timerState(userId).startedAtMs == null) {
+                        repository.reconcileOfflineStopwatch(userId)
+                    } else {
+                        repository.syncPending(userId)
+                    }
+                }
+                reconnecting = false
+                if (synced) greenConnectedUntil = SystemClock.elapsedRealtime() + 10_000L
+                if (!repository.hasOfflineStopwatchChanges(userId)) {
+                    subjectsEditable = true
+                    try {
+                        val terminal = withContext(Dispatchers.IO) {
+                            repository.accountStopwatchAction(userId, "get")
+                        }
+                        timer = terminal.timer
+                        serverClockOffsetMs = terminal.serverClockOffsetMs
+                        stopwatchReady = true
+                        stopwatchError = null
+                    } catch (_: Exception) { }
+                }
+            }
+            delay(1_000L)
+        }
+    }
+
+    LaunchedEffect(greenConnectedUntil) {
+        while (greenConnectedUntil > SystemClock.elapsedRealtime()) {
+            greenFlashOn = !greenFlashOn
+            delay(450L)
+        }
+        greenFlashOn = true
     }
 
     // Update the visible stopwatch once per second while the timer page is active.
