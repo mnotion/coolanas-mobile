@@ -220,7 +220,6 @@ class StudySyncManager(context: Context) {
 
     suspend fun loadProfileAvatar(userId: String, googleAvatarUrl: String?): Bitmap? =
         withContext(Dispatchers.IO) {
-            val cached = cachedProfileAvatar(userId)
             val customUrl = try {
                 val result = invokeFunction(buildJsonObject {
                     put("action", JsonPrimitive("profile_picture_get"))
@@ -232,83 +231,10 @@ class StudySyncManager(context: Context) {
             }
             for (candidate in listOfNotNull(customUrl, googleAvatarUrl).distinct()) {
                 val bitmap = downloadAvatar(candidate)
-                if (bitmap != null) {
-                    try {
-                        FileOutputStream(avatarFile(userId)).use { output ->
-                            bitmap.compress(Bitmap.CompressFormat.JPEG, 88, output)
-                        }
-                    } catch (_: Exception) { }
-                    return@withContext bitmap
-                }
+                if (bitmap != null) return@withContext bitmap
             }
-            cached
+            null
         }
-
-    /**
-     * Applies stopwatch actions locally when the device has no validated connection.
-     * Completed intervals are queued with their original local timestamps.
-     */
-    suspend fun offlineStopwatchAction(
-        userId: String,
-        action: String,
-        subjectForStart: String? = null
-    ): AccountStopwatchActionResult = withContext(Dispatchers.IO) {
-        require(action in setOf("start", "pause", "reset"))
-        synchronized(accountStateLock) {
-            val previous = timerState(userId)
-            val cachedOffset = preferences.getLong(terminalClockOffsetKey(userId), 0L)
-            val now = System.currentTimeMillis() + if (previous.startedAtMs != null) cachedOffset else 0L
-            val runningSubject = previous.runningSubject ?: selectedSubject(userId) ?: "Unassigned"
-            val startedAt = previous.startedAtMs
-            val next: StudyTimerState
-            val completed = when (action) {
-                "start" -> {
-                    next = previous.copy(
-                        startedAtMs = previous.startedAtMs ?: now,
-                        runningSubject = subjectForStart?.takeIf { it.isNotBlank() }
-                            ?: previous.runningSubject ?: selectedSubject(userId) ?: "Unassigned"
-                    )
-                    emptyList()
-                }
-                "pause" -> {
-                    next = previous.copy(elapsedMs = previous.elapsedAt(now), startedAtMs = null, runningSubject = null)
-                    if (startedAt != null && now > startedAt) splitInterval(startedAt, now, runningSubject) else emptyList()
-                }
-                else -> {
-                    next = previous.copy(elapsedMs = 0L, startedAtMs = null, runningSubject = null)
-                    if (startedAt != null && now > startedAt) splitInterval(startedAt, now, runningSubject) else emptyList()
-                }
-            }
-            val queue = readAnalyticsQueue(userId).toMutableList().apply { addAll(completed) }
-            val editor = preferences.edit()
-                .putLong(terminalElapsedKey(userId), next.elapsedMs)
-                .putLong(terminalClockOffsetKey(userId), 0L)
-                .putBoolean(offlineTerminalKey(userId), true)
-            if (next.startedAtMs != null) editor.putLong(terminalStartedKey(userId), next.startedAtMs)
-            else editor.remove(terminalStartedKey(userId))
-            if (next.runningSubject != null) editor.putString(runningSubjectKey(userId), next.runningSubject)
-            else editor.remove(runningSubjectKey(userId))
-            if (completed.isNotEmpty()) editor.putString(queueKey(userId), encodeAnalyticsQueue(queue))
-            if (!editor.commit()) throw IllegalStateException("Could not save the offline timer.")
-            AccountStopwatchActionResult(next, now, 0L, true, startedAt)
-        }
-    }
-
-    /**
-     * Clear the server terminal after an offline session has stopped, then upload
-     * the timestamped analytics queue. A still-running local session is left alone.
-     */
-    suspend fun reconcileOfflineStopwatch(userId: String): Boolean {
-        if (!hasOfflineStopwatchChanges(userId)) return true
-        if (timerState(userId).startedAtMs != null) return false
-        return try {
-            accountStopwatchAction(userId, "reset")
-            preferences.edit().putBoolean(offlineTerminalKey(userId), false).commit()
-            syncPending(userId)
-        } catch (_: Exception) {
-            false
-        }
-    }
 
     /**
      * Reads or mutates the single account-owned stopwatch in Supabase.
@@ -589,6 +515,14 @@ class StudySyncManager(context: Context) {
             }
             if (!saved) throw IllegalStateException("Could not persist the remaining offline analytics queue.")
         }
+    }
+
+    private fun hasValidatedNetwork(): Boolean {
+        val connectivity = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val network = connectivity.activeNetwork ?: return false
+        val capabilities = connectivity.getNetworkCapabilities(network) ?: return false
+        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     }
 
     private suspend fun invokeFunction(body: JsonObject): JsonObject {
