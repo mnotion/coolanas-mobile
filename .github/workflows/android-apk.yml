@@ -56,14 +56,14 @@ jobs:
           path = Path("app/build.gradle.kts")
           content = path.read_text()
           content, code_count = re.subn(
-              r'(?m)^(\\s*versionCode\\s*=\\s*)\\d+\\s*$',
+              r'(?m)^( *versionCode *= *)[0-9]+ *$',
               lambda match: f"{match.group(1)}{os.environ['NEXT_VERSION']}",
               content,
               count=1,
           )
           content, name_count = re.subn(
-              r'(?m)^(\\s*versionName\\s*=\\s*)\"[^\"]+\"\\s*$',
-              lambda match: f"{match.group(1)}\"1.{os.environ['NEXT_MINOR']}.0\"",
+              r'(?m)^( *versionName *= *)"[^"]+" *$',
+              lambda match: f'{match.group(1)}"1.{os.environ["NEXT_MINOR"]}.0"',
               content,
               count=1,
           )
