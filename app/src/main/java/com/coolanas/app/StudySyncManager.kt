@@ -248,6 +248,7 @@ class StudySyncManager(context: Context) {
     private fun subjectsDirtyKey(userId: String) = key(userId, "subjects_dirty")
     private fun queueKey(userId: String) = key(userId, "analytics_queue")
     private fun offlineSessionKey(userId: String) = key(userId, "offline_timer_session")
+    private fun offlineStartedAtKey(userId: String) = key(userId, "offline_started_at_ms")
     private fun analyticsCheckpointKey(userId: String) = key(userId, "analytics_checkpoint_ms")
     private fun terminalElapsedKey(userId: String) = key(userId, "account_stopwatch_elapsed_ms")
     private fun terminalStartedKey(userId: String) = key(userId, "account_stopwatch_started_at_ms")
@@ -285,8 +286,11 @@ class StudySyncManager(context: Context) {
         val startedAt = timerState(userId).startedAtMs ?: return@synchronized
         val checkpoint = preferences.getLong(analyticsCheckpointKey(userId), 0L)
             .takeIf { it >= startedAt } ?: startedAt
+        val offlineStartedAt = preferences.getLong(offlineStartedAtKey(userId), 0L)
+            .takeIf { it > 0L } ?: (System.currentTimeMillis() + cachedServerClockOffsetMs(userId))
         val saved = preferences.edit()
             .putBoolean(offlineSessionKey(userId), true)
+            .putLong(offlineStartedAtKey(userId), offlineStartedAt)
             .putLong(analyticsCheckpointKey(userId), checkpoint)
             .commit()
         if (!saved) throw IllegalStateException("Could not persist the offline timer checkpoint.")
@@ -298,13 +302,14 @@ class StudySyncManager(context: Context) {
             current.startedAtMs != null &&
             !hasValidatedNetwork() &&
             !preferences.getBoolean(offlineSessionKey(userId), false)
-        )
+        ) {
             markCurrentSessionOffline(userId)
         }
-        val activeOfflineSeconds = current.startedAtMs?.let { started ->
+        val offlineStartedAt = preferences.getLong(offlineStartedAtKey(userId), 0L)
+        val activeOfflineSeconds = current.startedAtMs != null &&
             preferences.getBoolean(offlineSessionKey(userId), false) &&
-                (System.currentTimeMillis() + cachedServerClockOffsetMs(userId) - started) >= 1_000L
-        } ?: false
+            offlineStartedAt > 0L &&
+            (System.currentTimeMillis() + cachedServerClockOffsetMs(userId) - offlineStartedAt) >= 1_000L
         return activeOfflineSeconds || readAnalyticsQueue(userId).any { it.offlineRecorded }
     }
 
@@ -386,10 +391,16 @@ class StudySyncManager(context: Context) {
         }
         if (effectiveAction == "start" && next.startedAtMs != null) {
             editor.putLong(analyticsCheckpointKey(userId), next.startedAtMs)
-            if (offlineAtTap) editor.putBoolean(offlineSessionKey(userId), true)
-            else editor.remove(offlineSessionKey(userId))
+            if (offlineAtTap) {
+                editor.putBoolean(offlineSessionKey(userId), true)
+                    .putLong(offlineStartedAtKey(userId), actionTimeMs)
+            } else {
+                editor.remove(offlineSessionKey(userId))
+                    .remove(offlineStartedAtKey(userId))
+            }
         } else if (effectiveAction in setOf("pause", "reset")) {
             editor.remove(offlineSessionKey(userId))
+                .remove(offlineStartedAtKey(userId))
         }
         if (locallyQueuedRecords.isNotEmpty()) {
             val queue = readAnalyticsQueue(userId).toMutableList()
@@ -614,6 +625,7 @@ class StudySyncManager(context: Context) {
                     if (storedCheckpoint <= effectiveActionAtMs) {
                         editor.remove(analyticsCheckpointKey(userId))
                             .remove(offlineSessionKey(userId))
+                            .remove(offlineStartedAtKey(userId))
                     }
                 }
                 if (!editor.commit()) {
@@ -1027,7 +1039,10 @@ class StudySyncManager(context: Context) {
         val current = timerState(userId)
         val startedAt = current.startedAtMs
         if (startedAt == null) {
-            preferences.edit().remove(offlineSessionKey(userId)).commit()
+            preferences.edit()
+                .remove(offlineSessionKey(userId))
+                .remove(offlineStartedAtKey(userId))
+                .commit()
             return@synchronized
         }
         val storedCheckpoint = preferences.getLong(analyticsCheckpointKey(userId), 0L)
@@ -1040,6 +1055,7 @@ class StudySyncManager(context: Context) {
         val editor = preferences.edit()
             .putLong(analyticsCheckpointKey(userId), endAt)
             .remove(offlineSessionKey(userId))
+            .remove(offlineStartedAtKey(userId))
         if (records.isNotEmpty()) editor.putString(queueKey(userId), encodeAnalyticsQueue(queue))
         if (!editor.commit()) {
             throw IllegalStateException("Could not persist the offline study-time checkpoint.")
