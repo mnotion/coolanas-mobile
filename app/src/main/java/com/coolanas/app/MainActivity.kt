@@ -97,6 +97,7 @@ class MainActivity : ComponentActivity() {
                 )
             }
             var authenticatedUserId by remember { mutableStateOf(cachedUserId) }
+            var authSessionAuthenticated by remember { mutableStateOf(false) }
             var profileUsername by remember {
                 mutableStateOf(cachedUserId?.let { profileCache.getString("username:$it", null) })
             }
@@ -104,8 +105,10 @@ class MainActivity : ComponentActivity() {
             var profileLoadError by remember { mutableStateOf<String?>(null) }
             var usernameRefresh by remember { mutableIntStateOf(0) }
             var authError by remember { mutableStateOf<String?>(null) }
-            var authSessionReady by remember { mutableStateOf(cachedUserId != null) }
-            var launchOverlayVisible by remember { mutableStateOf(cachedUserId == null) }
+            // Never treat the cached account ID as proof of an active Supabase session.
+            // Wait for Auth to restore the persisted session before making account requests.
+            var authSessionReady by remember { mutableStateOf(false) }
+            var launchOverlayVisible by remember { mutableStateOf(true) }
             var syncTrigger by remember { mutableIntStateOf(0) }
             val scope = rememberCoroutineScope()
             SideEffect {
@@ -149,6 +152,7 @@ class MainActivity : ComponentActivity() {
                         SupabaseClientProvider.client.auth.sessionStatus.collect { status ->
                             when (status) {
                                 is SessionStatus.Authenticated -> {
+                                    authSessionAuthenticated = true
                                     authSessionReady = true
                                     val user = status.session.user
                                     val userId = user?.id
@@ -177,7 +181,10 @@ class MainActivity : ComponentActivity() {
                                     accountProfile = profile
                                     val identityChanged = authenticatedUserId != userId
                                     authenticatedUserId = userId
-                                    if (identityChanged) {
+                                    if (identityChanged || profileUsername.isNullOrBlank()) {
+                                        // Rehydrate the username even when this is the same account
+                                        // cached before process death. The remote profile lookup below
+                                        // runs only after Auth has restored this session.
                                         profileUsername = cachedUsername?.takeIf { it.isNotBlank() }
                                             ?: metadataValue("username")
                                             ?: accountName
@@ -200,6 +207,7 @@ class MainActivity : ComponentActivity() {
                                 }
 
                                 is SessionStatus.NotAuthenticated -> {
+                                    authSessionAuthenticated = false
                                     authSessionReady = true
                                     // A failed token refresh while offline must not throw away the
                                     // locally cached account. Clear it only after a real connection.
@@ -241,11 +249,21 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                LaunchedEffect(authenticatedUserId, usernameRefresh, syncTrigger) {
+                LaunchedEffect(authenticatedUserId, authSessionAuthenticated, usernameRefresh, syncTrigger) {
                     val userId = authenticatedUserId
                     if (userId != null) {
                         val cache = getSharedPreferences("argonapp_profile_cache", MODE_PRIVATE)
                         val cached = cache.getString("username:$userId", null)
+                        if (!shouldLoadArgonappProfile(userId, authSessionAuthenticated)) {
+                            // The ID cache lets the timer open offline, but it is not an auth token.
+                            // Do not query RLS-protected profile data until Supabase restores the session.
+                            if (profileUsername.isNullOrBlank() && !cached.isNullOrBlank()) {
+                                profileUsername = cached
+                            }
+                            profileLoading = false
+                            profileLoadError = null
+                            return@LaunchedEffect
+                        }
                         if (!studySyncManager.hasValidatedNetwork()) {
                             if (!cached.isNullOrBlank()) profileUsername = cached
                             profileLoading = false

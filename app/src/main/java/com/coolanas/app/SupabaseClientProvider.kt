@@ -19,6 +19,11 @@ object SupabaseClientProvider {
         supabaseKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY,
     ) {
         install(Auth) {
+            // Keep all auth methods signed in across process death and lifecycle changes.
+            autoLoadFromStorage = true
+            autoSaveToStorage = true
+            alwaysAutoRefresh = true
+            enableLifecycleCallbacks = true
             flowType = FlowType.PKCE
             scheme = AUTH_REDIRECT_SCHEME
             host = AUTH_REDIRECT_HOST
