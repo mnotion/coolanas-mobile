@@ -172,7 +172,7 @@ fun StudyDashboardScreen(
     }
     var subjectsEditable by remember(userId) { mutableStateOf(true) }
     var selectedSubject by remember(userId) {
-        mutableStateOf(repository.selectedSubject(userId))
+        mutableStateOf(repository.selectedSubject(userId) ?: (cached ?: StudySyncManager.defaultSubjects).firstOrNull()?.name)
     }
     var timer by remember(userId) { mutableStateOf(repository.timerState(userId)) }
     var now by remember(userId) { mutableLongStateOf(System.currentTimeMillis()) }
@@ -303,6 +303,14 @@ fun StudyDashboardScreen(
         entryVisible = false
         delay(65L)
         entryVisible = true
+        timer = repository.timerState(userId)
+        subjects = repository.cachedSubjects(userId) ?: StudySyncManager.defaultSubjects
+        subjectsEditable = repository.hasValidatedNetwork()
+        avatar = repository.cachedProfileAvatar(userId)
+        if (!repository.hasValidatedNetwork()) {
+            stopwatchReady = true
+            return@LaunchedEffect
+        }
         try {
             val terminal = withContext(Dispatchers.IO) {
                 repository.accountStopwatchAction(userId, "get")
@@ -313,7 +321,8 @@ fun StudyDashboardScreen(
             stopwatchReady = true
             stopwatchError = null
         } catch (error: Exception) {
-            stopwatchError = error.message ?: "Your account stopwatch could not be loaded."
+            stopwatchReady = true
+            stopwatchError = null
         }
         val loadedSubjects = withContext(Dispatchers.IO) { repository.loadSubjects(userId) }
         subjects = loadedSubjects.subjects
@@ -329,27 +338,88 @@ fun StudyDashboardScreen(
     }
 
     LaunchedEffect(userId, syncVersion) {
-        if (syncVersion > 0) {
-            try {
-                val terminal = withContext(Dispatchers.IO) {
-                    repository.accountStopwatchAction(userId, "get")
+        if (syncVersion > 0 && repository.hasValidatedNetwork()) {
+            if (repository.hasOfflineStopwatchChanges(userId) && timer.startedAtMs == null) {
+                val synced = withContext(Dispatchers.IO) {
+                    repository.reconcileOfflineStopwatch(userId)
                 }
-                timer = terminal.timer
-                serverClockOffsetMs = terminal.serverClockOffsetMs
-                updateStudyTimerNotification(appContext, terminal.timer, terminal.serverClockOffsetMs, selectedSubject)
-                stopwatchReady = true
-                stopwatchError = null
-            } catch (error: Exception) {
-                stopwatchError = error.message ?: "Your account stopwatch could not refresh."
+                if (synced) {
+                    timer = repository.timerState(userId)
+                    serverClockOffsetMs = repository.cachedServerClockOffsetMs(userId)
+                }
+            } else if (!repository.hasOfflineStopwatchChanges(userId)) {
+                try {
+                    val terminal = withContext(Dispatchers.IO) {
+                        repository.accountStopwatchAction(userId, "get")
+                    }
+                    timer = terminal.timer
+                    serverClockOffsetMs = terminal.serverClockOffsetMs
+                    updateStudyTimerNotification(appContext, terminal.timer, terminal.serverClockOffsetMs, selectedSubject)
+                    stopwatchReady = true
+                    stopwatchError = null
+                } catch (_: Exception) {
+                    stopwatchReady = true
+                }
             }
             val loadedSubjects = withContext(Dispatchers.IO) { repository.loadSubjects(userId) }
             subjects = loadedSubjects.subjects
-            subjectsEditable = loadedSubjects.editable
+            subjectsEditable = true
             avatar = withContext(Dispatchers.IO) {
                 repository.loadProfileAvatar(userId, accountProfile.googleAvatarUrl)
             }
             withContext(Dispatchers.IO) { repository.syncPending(userId) }
         }
+    }
+
+    LaunchedEffect(userId) {
+        var wasOffline = !repository.hasValidatedNetwork()
+        while (true) {
+            val online = repository.hasValidatedNetwork()
+            connectionOnline = online
+            if (!online) {
+                wasOffline = true
+                reconnecting = false
+                greenConnectedUntil = 0L
+                subjectsEditable = false
+                inlineEditingSubject = null
+                colourEditingSubject = null
+                subjectMenu = null
+            } else if (wasOffline) {
+                wasOffline = false
+                subjectsEditable = true
+                reconnecting = true
+                val synced = withContext(Dispatchers.IO) {
+                    if (repository.hasOfflineStopwatchChanges(userId) && repository.timerState(userId).startedAtMs == null) {
+                        repository.reconcileOfflineStopwatch(userId)
+                    } else {
+                        repository.syncPending(userId)
+                    }
+                }
+                reconnecting = false
+                if (synced) greenConnectedUntil = SystemClock.elapsedRealtime() + 10_000L
+                if (!repository.hasOfflineStopwatchChanges(userId)) {
+                    subjectsEditable = true
+                    try {
+                        val terminal = withContext(Dispatchers.IO) {
+                            repository.accountStopwatchAction(userId, "get")
+                        }
+                        timer = terminal.timer
+                        serverClockOffsetMs = terminal.serverClockOffsetMs
+                        stopwatchReady = true
+                        stopwatchError = null
+                    } catch (_: Exception) { }
+                }
+            }
+            delay(1_000L)
+        }
+    }
+
+    LaunchedEffect(greenConnectedUntil) {
+        while (greenConnectedUntil > SystemClock.elapsedRealtime()) {
+            greenFlashOn = !greenFlashOn
+            delay(450L)
+        }
+        greenFlashOn = true
     }
 
     // Update the visible stopwatch once per second while the timer page is active.
@@ -374,6 +444,7 @@ fun StudyDashboardScreen(
         }
         val observer = launch {
             changes.collect {
+                if (repository.hasOfflineStopwatchChanges(userId)) return@collect
                 try {
                     val latest = withContext(Dispatchers.IO) {
                         repository.accountStopwatchAction(userId, "get")
@@ -384,7 +455,9 @@ fun StudyDashboardScreen(
                     stopwatchReady = true
                     stopwatchError = null
                 } catch (error: Exception) {
-                    stopwatchError = error.message ?: "Could not refresh the shared stopwatch."
+                    if (repository.hasValidatedNetwork()) {
+                        stopwatchError = error.message ?: "Could not refresh the shared stopwatch."
+                    }
                 }
             }
         }
@@ -394,10 +467,13 @@ fun StudyDashboardScreen(
                     channel.subscribe(blockUntilSubscribed = false)
                 }
             } catch (error: Exception) {
-                stopwatchError = error.message ?: "Live updates are unavailable; periodic refresh will continue."
+                if (repository.hasValidatedNetwork()) {
+                    stopwatchError = error.message ?: "Live updates are unavailable; periodic refresh will continue."
+                }
             }
         }
         suspend fun refreshTerminal() {
+            if (!repository.hasValidatedNetwork() || repository.hasOfflineStopwatchChanges(userId)) return
             val latest = withContext(Dispatchers.IO) {
                 repository.accountStopwatchAction(userId, "get")
             }
@@ -412,7 +488,9 @@ fun StudyDashboardScreen(
                 try {
                     refreshTerminal()
                 } catch (error: Exception) {
-                    stopwatchError = error.message ?: "Your account stopwatch could not refresh."
+                    if (repository.hasValidatedNetwork()) {
+                        stopwatchError = error.message ?: "Your account stopwatch could not refresh."
+                    }
                 }
                 delay(15_000L)
             }
@@ -454,45 +532,58 @@ fun StudyDashboardScreen(
             return
         }
         val previous = timer
-        val estimatedServerNow = System.currentTimeMillis() + serverClockOffsetMs
+        val useOffline = !repository.hasValidatedNetwork() || repository.hasOfflineStopwatchChanges(userId)
+        val estimatedNow = System.currentTimeMillis() + if (useOffline) 0L else serverClockOffsetMs
         val optimistic = when (action) {
             "start" -> previous.copy(
-                startedAtMs = if (previous.startedAtMs == null) estimatedServerNow else previous.startedAtMs,
+                startedAtMs = if (previous.startedAtMs == null) estimatedNow else previous.startedAtMs,
                 runningSubject = selectedSubject ?: previous.runningSubject
             )
-            "pause" -> previous.copy(
-                elapsedMs = previous.elapsedAt(estimatedServerNow),
-                startedAtMs = null,
-                runningSubject = null
-            )
-            "reset" -> previous.copy(
-                elapsedMs = 0L,
-                startedAtMs = null,
-                runningSubject = null
-            )
+            "pause" -> previous.copy(elapsedMs = previous.elapsedAt(estimatedNow), startedAtMs = null, runningSubject = null)
+            "reset" -> previous.copy(elapsedMs = 0L, startedAtMs = null, runningSubject = null)
             else -> previous
         }
         timer = optimistic
-        updateStudyTimerNotification(appContext, optimistic, serverClockOffsetMs, selectedSubject)
+        updateStudyTimerNotification(appContext, optimistic, if (useOffline) 0L else serverClockOffsetMs, selectedSubject)
         stopwatchBusy = true
         stopwatchError = null
         scope.launch {
             try {
                 val result = withContext(Dispatchers.IO) {
-                    repository.accountStopwatchAction(
-                        userId = userId,
-                        action = action,
-                        subjectForStart = selectedSubject
-                    )
+                    if (useOffline) {
+                        repository.offlineStopwatchAction(userId, action, selectedSubject)
+                    } else {
+                        repository.accountStopwatchAction(userId, action, selectedSubject)
+                    }
                 }
                 timer = result.timer
                 serverClockOffsetMs = result.serverClockOffsetMs
+                stopwatchReady = true
                 updateStudyTimerNotification(appContext, result.timer, result.serverClockOffsetMs, selectedSubject)
-                if (action == "pause" || action == "reset") syncInBackground()
+                if (useOffline && result.timer.startedAtMs == null && repository.hasValidatedNetwork()) {
+                    withContext(Dispatchers.IO) { repository.reconcileOfflineStopwatch(userId) }
+                } else if (!useOffline && (action == "pause" || action == "reset")) {
+                    syncInBackground()
+                }
             } catch (error: Exception) {
-                timer = previous
-                updateStudyTimerNotification(appContext, previous, serverClockOffsetMs, selectedSubject)
-                stopwatchError = error.message ?: "Your personal stopwatch could not sync. Try again."
+                if (!repository.hasValidatedNetwork()) {
+                    try {
+                        val result = withContext(Dispatchers.IO) {
+                            repository.offlineStopwatchAction(userId, action, selectedSubject)
+                        }
+                        timer = result.timer
+                        serverClockOffsetMs = 0L
+                        stopwatchReady = true
+                        updateStudyTimerNotification(appContext, result.timer, 0L, selectedSubject)
+                    } catch (localError: Exception) {
+                        timer = previous
+                        stopwatchError = localError.message ?: "Could not save the offline timer."
+                    }
+                } else {
+                    timer = previous
+                    updateStudyTimerNotification(appContext, previous, serverClockOffsetMs, selectedSubject)
+                    stopwatchError = error.message ?: "Your personal stopwatch could not sync. Try again."
+                }
             } finally {
                 stopwatchBusy = false
             }
@@ -820,7 +911,7 @@ fun StudyDashboardScreen(
                                 runStopwatchAction(if (timerRunning) "pause" else "start")
                             },
                             icon = if (timerRunning) TimerControlIcon.Pause else TimerControlIcon.Play,
-                            enabled = stopwatchReady && !stopwatchBusy && subjectsEditable &&
+                            enabled = stopwatchReady && !stopwatchBusy &&
                                 (timerRunning || !selectedSubject.isNullOrBlank())
                         )
                     }
@@ -889,11 +980,13 @@ fun StudyDashboardScreen(
                             modifier = Modifier
                                 .coolanasLiquidGlass(shape = CircleShape, opacityMultiplier = 0.92f)
                                 .clip(CircleShape)
+                                .alpha(if (connectionOnline) 1f else 0.35f)
                                 .combinedClickable(
                                     interactionSource = remember(subject.name) {
                                         androidx.compose.foundation.interaction.MutableInteractionSource()
                                     },
                                     indication = null,
+                                    enabled = connectionOnline,
                                     onClick = {
                                         inlineEditingSubject?.let { finishInlineSubjectEdit(it) }
                                         selectedSubject = subject.name
@@ -966,7 +1059,7 @@ fun StudyDashboardScreen(
                                     Surface(
                                         modifier = Modifier
                                             .size(22.dp)
-                                            .coolanasGlassClickable(shape = CircleShape, tint = Color(paletteColour)) {
+                                            .coolanasGlassClickable(shape = CircleShape, enabled = connectionOnline, tint = Color(paletteColour)) {
                                                 val updated = subjects.map {
                                                     if (it.name == subject.name) it.copy(color = index) else it
                                                 }
@@ -983,7 +1076,7 @@ fun StudyDashboardScreen(
                                 }
                                 Text(
                                     "×",
-                                    modifier = Modifier.coolanasGlassClickable(shape = CircleShape) {
+                                    modifier = Modifier.coolanasGlassClickable(shape = CircleShape, enabled = connectionOnline) {
                                         saveSubjectChanges(subjects.filterNot { it.name == subject.name })
                                         colourEditingSubject = null
                                     }.padding(horizontal = 5.dp),
@@ -998,7 +1091,8 @@ fun StudyDashboardScreen(
                     Surface(
                         modifier = Modifier
                             .size(30.dp)
-                            .coolanasGlassClickable(shape = CircleShape, tint = Color(0xFF303238)) {
+                            .alpha(if (connectionOnline) 1f else 0.35f)
+                            .coolanasGlassClickable(shape = CircleShape, enabled = connectionOnline, tint = Color(0xFF303238)) {
                                 if (subjects.size < 40) {
                                     val base = "New subject"
                                     var candidate = base
@@ -1034,6 +1128,22 @@ fun StudyDashboardScreen(
                 }
             }
 
+        val connectionDotColor = when {
+            !connectionOnline -> Color(0xFFE53935)
+            reconnecting -> Color(0xFFFFC107)
+            greenConnectedUntil > SystemClock.elapsedRealtime() -> if (greenFlashOn) Color(0xFF20C45A) else Color.White
+            else -> Color.Transparent
+        }
+        if (connectionDotColor != Color.Transparent) {
+            Box(
+                Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = 20.dp, top = 20.dp)
+                    .size(7.dp)
+                    .background(connectionDotColor, CircleShape)
+            )
+        }
+
         if (accountMenuOpen) {
             Box(Modifier.fillMaxSize()) {
                 Box(
@@ -1048,7 +1158,7 @@ fun StudyDashboardScreen(
                 Surface(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(top = 94.dp, end = 18.dp)
+                        .padding(top = 82.dp, end = 18.dp)
                         .width(270.dp)
                         .coolanasLiquidGlass(shape = RoundedCornerShape(22.dp), opacityMultiplier = 1f)
                         .clip(RoundedCornerShape(22.dp))
@@ -1104,6 +1214,19 @@ fun StudyDashboardScreen(
                                 }
                             )
                         }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    accountMenuOpen = false
+                                    activePage = DashboardPage.Guide
+                                }
+                                .padding(horizontal = 8.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Guide", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
+                        }
                         Surface(
                             modifier = Modifier.fillMaxWidth().height(1.dp),
                             color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
@@ -1130,8 +1253,9 @@ fun StudyDashboardScreen(
                             "Sign out",
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .alpha(if (connectionOnline) 1f else 0.35f)
                                 .clip(CircleShape)
-                                .clickable {
+                                .clickable(enabled = connectionOnline) {
                                     accountMenuOpen = false
                                     onSignOut()
                                 }
@@ -1163,6 +1287,62 @@ fun StudyDashboardScreen(
             )
         }
         }
+    }
+}
+
+@Composable
+private fun OfflineStatusGuideScreen(onBack: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
+    ) {
+        Text(
+            "Guide",
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 25.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        Text(
+            "The small dot at the top-left shows your connection.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 14.sp
+        )
+        Text("Red", color = Color(0xFFE53935), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        Text(
+            "You are offline. You can still use the timer. Your study time is saved on your phone with the date and time. Subjects and sign out are unavailable.",
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 14.sp
+        )
+        Text("Yellow", color = Color(0xFFFFB300), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        Text(
+            "Your internet is back. The app is reconnecting and sending your saved study time.",
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 14.sp
+        )
+        Text("Green", color = Color(0xFF20A85A), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        Text(
+            "The app is connected again. The green dot flashes for 10 seconds, then disappears.",
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 14.sp
+        )
+        Text(
+            "No dot means the app is connected and working normally. Saved offline time is added to your web analytics after the connection returns.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 14.sp
+        )
+        Text(
+            "Back",
+            modifier = Modifier
+                .clip(CircleShape)
+                .clickable(onClick = onBack)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            color = MaterialTheme.colorScheme.primary,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold
+        )
     }
 }
 
