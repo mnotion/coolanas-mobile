@@ -47,6 +47,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -105,6 +107,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
 import kotlin.math.pow
 import kotlin.math.sqrt
+
+private enum class ArgonConnectionDot { RED, YELLOW, GREEN, WHITE, NONE }
 
 private val ArgonSubjectPalette = listOf(
     Color(0xFFE7E7E7),
@@ -196,17 +200,26 @@ private fun Modifier.argonPressClickable(
 private fun ArgonProfileMenuAction(
     label: String,
     destructive: Boolean = false,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
     Surface(
-        modifier = Modifier.fillMaxWidth().argonPressClickable(onClick, pressedScale = 0.985f),
+        modifier = if (enabled) {
+            Modifier.fillMaxWidth().argonPressClickable(onClick, pressedScale = 0.985f)
+        } else {
+            Modifier.fillMaxWidth()
+        },
         shape = RoundedCornerShape(15.dp),
         color = Color.Transparent
     ) {
         Text(
             label,
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            color = if (destructive) Color(0xFFB23A3A) else Color(0xFF242126),
+            color = when {
+                !enabled -> Color(0xFFB8B8B8)
+                destructive -> Color(0xFFB23A3A)
+                else -> Color(0xFF242126)
+            },
             fontSize = 15.sp,
             fontWeight = FontWeight.Medium
         )
@@ -288,6 +301,15 @@ fun StudyDashboardScreen(
     }
     var selectedSubject by remember(userId) { mutableStateOf(repository.selectedSubject(userId)) }
     var subjectsEditable by remember(userId) { mutableStateOf(true) }
+    var validatedNetwork by remember(userId) { mutableStateOf(repository.hasValidatedNetwork()) }
+    var reconnecting by remember(userId) { mutableStateOf(false) }
+    var reconnectGreenUntilMs by remember(userId) { mutableLongStateOf(0L) }
+    var reconnectGreenOn by remember(userId) { mutableStateOf(true) }
+    var reconnectSyncSucceeded by remember(userId) { mutableStateOf(false) }
+    var reconnectRetryAtMs by remember(userId) { mutableLongStateOf(0L) }
+    var previousOfflineRecordingDotVisible by remember(userId) {
+        mutableStateOf(repository.shouldShowOfflineRecordingDot(userId))
+    }
     var timer by remember(userId) { mutableStateOf(repository.timerState(userId)) }
     var clockOffsetMs by remember(userId) {
         mutableLongStateOf(repository.cachedServerClockOffsetMs(userId))
@@ -303,9 +325,18 @@ fun StudyDashboardScreen(
     var offlineRecordingDotVisible by remember(userId) {
         mutableStateOf(repository.shouldShowOfflineRecordingDot(userId))
     }
+    var connectionDot by remember(userId) {
+        mutableStateOf(
+            if (!repository.hasValidatedNetwork() && repository.shouldShowOfflineRecordingDot(userId)) {
+                ArgonConnectionDot.RED
+            } else {
+                ArgonConnectionDot.NONE
+            }
+        )
+    }
     var resetFeedback by remember(userId) { mutableStateOf(false) }
     var statusMessage by remember(userId) { mutableStateOf<String?>(null) }
-    var avatar by remember(userId) { mutableStateOf<Bitmap?>(null) }
+    var avatar by remember(userId) { mutableStateOf(repository.cachedProfileAvatar(userId)) }
     var addSubjectDialog by remember(userId) { mutableStateOf(false) }
     var subjectDraft by remember(userId) { mutableStateOf("") }
     var editingSubject by remember(userId) { mutableStateOf<String?>(null) }
@@ -320,6 +351,7 @@ fun StudyDashboardScreen(
     var entryVisible by remember(userId) { mutableStateOf(false) }
 
     val darkMode = false
+    val canEditSubjects = validatedNetwork && subjectsEditable
     val timerRunning = timer.startedAtMs != null
     val timerPaused = !timerRunning && timer.elapsedMs > 0L
     val focusMode = focusModeActive
@@ -364,6 +396,7 @@ fun StudyDashboardScreen(
     BackHandler(enabled = focusModeActive && !guideVisible) { focusModeActive = false }
 
     fun updateSubjects(updated: List<StudySubject>) {
+        if (!canEditSubjects) return
         subjects = updated
         if (selectedSubject != null && updated.none { it.name == selectedSubject }) {
             selectedSubject = null
@@ -373,6 +406,7 @@ fun StudyDashboardScreen(
     }
 
     fun saveSubjectDraft(oldName: String?) {
+        if (!canEditSubjects) return
         val name = subjectDraft.trim()
         if (name.isBlank()) {
             statusMessage = "Enter a subject name."
@@ -410,7 +444,7 @@ fun StudyDashboardScreen(
             selectedSubjectOverride = selectedSubject
         )
         if (prepared == null) {
-            statusMessage = if (selectedSubject.isNullOrBlank()) {
+            statusMessage = if (selectedSubject.isNullOrBlank() && validatedNetwork) {
                 "Select a subject before starting your study session."
             } else {
                 "Could not save the timer locally. Try again."
@@ -533,7 +567,8 @@ fun StudyDashboardScreen(
         }
         val loadedSubjects = withContext(Dispatchers.IO) { repository.loadSubjects(userId) }
         subjects = loadedSubjects.subjects
-        subjectsEditable = loadedSubjects.editable
+        subjectsEditable = loadedSubjects.editable && repository.hasValidatedNetwork()
+        validatedNetwork = repository.hasValidatedNetwork()
         if (selectedSubject != null && subjects.none { it.name == selectedSubject }) {
             selectedSubject = null
             repository.selectSubject(userId, null)
@@ -543,10 +578,15 @@ fun StudyDashboardScreen(
         }
         withContext(Dispatchers.IO) { repository.syncPending(userId) }
         offlineRecordingDotVisible = repository.shouldShowOfflineRecordingDot(userId)
+        validatedNetwork = repository.hasValidatedNetwork()
     }
 
     LaunchedEffect(userId, syncVersion) {
         if (syncVersion > 0) {
+            reconnecting = true
+            reconnectSyncSucceeded = false
+            reconnectRetryAtMs = 0L
+            reconnectGreenUntilMs = 0L
             runCatching {
                 val requestVersion = timerActionVersion
                 val latest = withContext(Dispatchers.IO) {
@@ -562,17 +602,69 @@ fun StudyDashboardScreen(
             runCatching {
                 val loaded = withContext(Dispatchers.IO) { repository.loadSubjects(userId) }
                 subjects = loaded.subjects
-                subjectsEditable = loaded.editable
+                subjectsEditable = loaded.editable && repository.hasValidatedNetwork()
             }
-            withContext(Dispatchers.IO) { repository.syncPending(userId) }
+            val synced = withContext(Dispatchers.IO) { repository.syncPending(userId) }
             offlineRecordingDotVisible = repository.shouldShowOfflineRecordingDot(userId)
+            validatedNetwork = repository.hasValidatedNetwork()
+            reconnectSyncSucceeded = synced && validatedNetwork && !offlineRecordingDotVisible
+            if (!reconnectSyncSucceeded) reconnecting = true
         }
     }
 
     LaunchedEffect(userId, activeSubject) {
         while (true) {
-            now = System.currentTimeMillis()
+            val pollNow = System.currentTimeMillis()
+            now = pollNow
+            validatedNetwork = repository.hasValidatedNetwork()
+            val connecting = repository.isConnectionReconnecting()
             offlineRecordingDotVisible = repository.shouldShowOfflineRecordingDot(userId)
+            if (validatedNetwork && previousOfflineRecordingDotVisible && !offlineRecordingDotVisible) {
+                reconnectSyncSucceeded = true
+            }
+            previousOfflineRecordingDotVisible = offlineRecordingDotVisible
+
+            if (
+                validatedNetwork &&
+                reconnecting &&
+                !offlineRecordingDotVisible &&
+                !reconnectSyncSucceeded &&
+                pollNow >= reconnectRetryAtMs
+            ) {
+                reconnectRetryAtMs = pollNow + 5_000L
+                reconnectSyncSucceeded = withContext(Dispatchers.IO) {
+                    repository.syncPending(userId)
+                }
+            }
+
+            if (connecting || (validatedNetwork && offlineRecordingDotVisible)) {
+                reconnecting = true
+            } else if (!validatedNetwork) {
+                reconnecting = false
+                reconnectGreenUntilMs = 0L
+            } else if (reconnecting && !offlineRecordingDotVisible && reconnectSyncSucceeded) {
+                reconnecting = false
+                reconnectSyncSucceeded = false
+                reconnectGreenUntilMs = pollNow + 10_000L
+            }
+
+            connectionDot = when {
+                connecting || (validatedNetwork && reconnecting) -> ArgonConnectionDot.YELLOW
+                !validatedNetwork && offlineRecordingDotVisible -> ArgonConnectionDot.RED
+                reconnectGreenUntilMs > pollNow -> {
+                    reconnectGreenOn = ((pollNow / 450L) % 2L) == 0L
+                    if (reconnectGreenOn) ArgonConnectionDot.GREEN else ArgonConnectionDot.WHITE
+                }
+                else -> ArgonConnectionDot.NONE
+            }
+            if (reconnectGreenUntilMs in 1L..pollNow) reconnectGreenUntilMs = 0L
+
+            if (!validatedNetwork) {
+                addSubjectDialog = false
+                editingSubject = null
+                subjectMenu = null
+                colourMenuSubject = null
+            }
             delay(250L)
         }
     }
@@ -832,23 +924,25 @@ fun StudyDashboardScreen(
                                         }
                                     } else {
                                         Surface(
-                                            modifier = Modifier.argonPressClickable(
-                                                onClick = {
-                                                    selectedSubject = subject.name
-                                                    repository.selectSubject(userId, subject.name)
-                                                    statusMessage = null
-                                                    subjectMenu = null
-                                                },
-                                                onLongClick = {
-                                                    subjectMenu = if (subjectMenu == subject.name) null else subject.name
-                                                    colourMenuSubject = null
-                                                }
-                                            ),
+                                            modifier = if (canEditSubjects) {
+                                                Modifier.argonPressClickable(
+                                                    onClick = {
+                                                        selectedSubject = subject.name
+                                                        repository.selectSubject(userId, subject.name)
+                                                        statusMessage = null
+                                                        subjectMenu = null
+                                                    },
+                                                    onLongClick = {
+                                                        subjectMenu = if (subjectMenu == subject.name) null else subject.name
+                                                        colourMenuSubject = null
+                                                    }
+                                                )
+                                            } else Modifier,
                                             shape = CircleShape,
-                                            color = ArgonSubjectPalette[subject.color.coerceIn(0, 6)],
+                                            color = if (canEditSubjects) ArgonSubjectPalette[subject.color.coerceIn(0, 6)] else Color(0xFFD6D6D6),
                                             border = if (selected) BorderStroke(2.dp, selectedSubjectRingColor) else BorderStroke(1.dp, Color.Transparent)
                                         ) {
-                                            Text(subject.name, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), color = Color(0xFF454545), fontSize = 12.sp, maxLines = 1)
+                                            Text(subject.name, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), color = if (canEditSubjects) Color(0xFF454545) else Color(0xFF888888), fontSize = 12.sp, maxLines = 1)
                                         }
                                     }
                                 }
@@ -887,30 +981,32 @@ fun StudyDashboardScreen(
                                         }
                                     } else {
                                         Surface(
-                                            modifier = Modifier.size(36.dp).argonPressClickable(
-                                                onClick = {
-                                                    if (subjectsEditable && subjects.size < 40) {
-                                                        subjectDraft = ""
-                                                        editingSubject = null
-                                                        subjectMenu = null
-                                                        addSubjectDialog = true
-                                                    }
-                                                },
-                                                pressedScale = 0.91f
+                                            modifier = Modifier.size(36.dp).then(
+                                                if (canEditSubjects && subjects.size < 40) {
+                                                    Modifier.argonPressClickable(
+                                                        onClick = {
+                                                            subjectDraft = ""
+                                                            editingSubject = null
+                                                            subjectMenu = null
+                                                            addSubjectDialog = true
+                                                        },
+                                                        pressedScale = 0.91f
+                                                    )
+                                                } else Modifier
                                             ),
                                             shape = CircleShape,
-                                            color = Color.White,
+                                            color = if (canEditSubjects && subjects.size < 40) Color.White else Color(0xFFD6D6D6),
                                             border = BorderStroke(1.dp, Color(0xFFBBBBBB))
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
-                                                Text("+", fontSize = 22.sp, color = Color(0xFF555555))
+                                                Text("+", fontSize = 22.sp, color = if (canEditSubjects && subjects.size < 40) Color(0xFF555555) else Color(0xFF999999))
                                             }
                                         }
                                     }
                                 }
                             }
                             val menuSubject = subjects.firstOrNull { it.name == subjectMenu }
-                            if (menuSubject != null) {
+                            if (canEditSubjects && menuSubject != null) {
                                 Surface(
                                     shape = RoundedCornerShape(25.dp),
                                     color = Color.White.copy(alpha = 0.97f),
@@ -939,7 +1035,7 @@ fun StudyDashboardScreen(
                                 }
                             }
                             val colourSubject = subjects.firstOrNull { it.name == colourMenuSubject }
-                            if (colourSubject != null) {
+                            if (canEditSubjects && colourSubject != null) {
                                 Surface(
                                     shape = RoundedCornerShape(22.dp),
                                     color = Color.White.copy(alpha = 0.96f),
@@ -1027,17 +1123,9 @@ fun StudyDashboardScreen(
                         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.9f))
                     ) {
                         Column(
-                            modifier = Modifier.padding(horizontal = 15.dp, vertical = 17.dp),
-                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                            modifier = Modifier.padding(horizontal = 15.dp, vertical = 11.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Text(
-                                "ACCOUNT",
-                                modifier = Modifier.padding(start = 13.dp, bottom = 5.dp),
-                                color = Color(0xFF77717D),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.5.sp
-                            )
                             Row(
                                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp))
                                     .clickable(interactionSource = null, indication = null) {
@@ -1061,7 +1149,7 @@ fun StudyDashboardScreen(
                                 )
                             }
                             Surface(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
                                 color = Color(0xFFE4DFE8),
                                 shape = RoundedCornerShape(1.dp)
                             ) { Box(Modifier.fillMaxWidth().height(1.dp)) }
@@ -1069,7 +1157,11 @@ fun StudyDashboardScreen(
                                 profileMenu = false
                                 guideVisible = true
                             }
-                            ArgonProfileMenuAction("Sign out", destructive = true) {
+                            ArgonProfileMenuAction(
+                                "Sign out",
+                                destructive = true,
+                                enabled = validatedNetwork
+                            ) {
                                 profileMenu = false
                                 onSignOut()
                             }
@@ -1077,13 +1169,20 @@ fun StudyDashboardScreen(
                     }
                 }
             }
-            if (offlineRecordingDotVisible) {
+            if (connectionDot != ArgonConnectionDot.NONE) {
+                val dotColor = when (connectionDot) {
+                    ArgonConnectionDot.RED -> Color(0xFFE53935)
+                    ArgonConnectionDot.YELLOW -> Color(0xFFFFC107)
+                    ArgonConnectionDot.GREEN -> Color(0xFF31C45B)
+                    ArgonConnectionDot.WHITE -> Color.White
+                    ArgonConnectionDot.NONE -> Color.Transparent
+                }
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(start = 14.dp, top = 14.dp)
                         .size(6.dp)
-                        .background(Color(0xFFE53935), CircleShape)
+                        .background(dotColor, CircleShape)
                         .zIndex(10f)
                 )
             }
@@ -1111,30 +1210,89 @@ fun StudyDashboardScreen(
                         fontWeight = FontWeight.Medium
                     )
                 }
-                Box(
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentAlignment = Alignment.Center
+                Column(
+                    modifier = Modifier.weight(1f).fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(top = 14.dp, bottom = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            "go to argonplat.com",
-                            modifier = Modifier.clip(RoundedCornerShape(8.dp))
-                                .argonPressClickable(onClick = { uriHandler.openUri("https://argonplat.com") }, pressedScale = 0.98f)
-                                .padding(horizontal = 8.dp, vertical = 5.dp),
-                            color = Color(0xFF171717),
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            textDecoration = TextDecoration.Underline,
-                            textAlign = TextAlign.Center
-                        )
-                        Text(
-                            "log in using this account to view analytics and study time",
-                            modifier = Modifier.padding(start = 24.dp, top = 13.dp, end = 4.dp),
-                            color = Color(0xFF454545),
-                            fontSize = 16.sp,
-                            textAlign = TextAlign.Center
-                        )
-                    }
+                    Text(
+                        "go to argonplat.com",
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                            .argonPressClickable(onClick = { uriHandler.openUri("https://argonplat.com") }, pressedScale = 0.98f)
+                            .padding(horizontal = 8.dp, vertical = 5.dp),
+                        color = Color(0xFF171717),
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        textDecoration = TextDecoration.Underline,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        "log in using this account to view analytics and study time",
+                        modifier = Modifier.padding(start = 12.dp, top = 13.dp, end = 12.dp),
+                        color = Color(0xFF454545),
+                        fontSize = 16.sp,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(Modifier.height(28.dp))
+                    Text(
+                        "Connection lights",
+                        modifier = Modifier.fillMaxWidth(),
+                        color = Color(0xFF222222),
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Start
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        "Red: You are offline. Your study time is being saved on this phone. You can keep using the timer.",
+                        modifier = Modifier.fillMaxWidth(),
+                        color = Color(0xFF454545),
+                        fontSize = 15.sp,
+                        textAlign = TextAlign.Start
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        "Yellow: The app is trying to connect to the internet or send your saved time. Please wait for it to finish.",
+                        modifier = Modifier.fillMaxWidth(),
+                        color = Color(0xFF454545),
+                        fontSize = 15.sp,
+                        textAlign = TextAlign.Start
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        "Green: You are connected again. Your saved time has been sent to your account. The green light flashes for 10 seconds.",
+                        modifier = Modifier.fillMaxWidth(),
+                        color = Color(0xFF454545),
+                        fontSize = 15.sp,
+                        textAlign = TextAlign.Start
+                    )
+                    Spacer(Modifier.height(22.dp))
+                    Text(
+                        "Your study time",
+                        modifier = Modifier.fillMaxWidth(),
+                        color = Color(0xFF222222),
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Start
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "Time recorded while offline is saved on this phone with its date and time. When the internet comes back, the app sends it to your account. It will then appear in your analytics on argonplat.com.",
+                        modifier = Modifier.fillMaxWidth(),
+                        color = Color(0xFF454545),
+                        fontSize = 15.sp,
+                        textAlign = TextAlign.Start
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "Keep the app installed until your saved time has synced. Do not clear its app data before the sync is complete.",
+                        modifier = Modifier.fillMaxWidth(),
+                        color = Color(0xFF454545),
+                        fontSize = 15.sp,
+                        textAlign = TextAlign.Start
+                    )
+                    Spacer(Modifier.height(24.dp))
                 }
             }
         }

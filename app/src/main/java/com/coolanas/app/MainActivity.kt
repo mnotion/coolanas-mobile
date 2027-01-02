@@ -51,7 +51,7 @@ class MainActivity : ComponentActivity() {
         override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
             val validated = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
                 capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-            if (validated) signalNetworkSync()
+            observeConnectivity(validated)
         }
 
         override fun onLost(network: Network) {
@@ -59,6 +59,7 @@ class MainActivity : ComponentActivity() {
                 activeUserId?.let { userId ->
                     runCatching { studySyncManager.markCurrentSessionOffline(userId) }
                 }
+                observeConnectivity(false)
             }
         }
     }
@@ -136,14 +137,26 @@ class MainActivity : ComponentActivity() {
                                             }
                                         }
 
+                                    val cachedUsername = userId?.let {
+                                        getSharedPreferences("argonapp_profile_cache", MODE_PRIVATE)
+                                            .getString("username:$it", null)
+                                    }
+                                    val accountName = metadataValue("full_name", "name", "user_name", "username")
+                                        ?: user?.email?.substringBefore("@")
+                                        ?: "Account"
                                     accountProfile = ArgonappAccountProfile(
-                                        name = metadataValue("full_name", "name", "user_name", "username")
-                                            ?: user?.email ?: "Account",
+                                        name = accountName,
                                         email = user?.email.orEmpty(),
                                         googleAvatarUrl = metadataValue("avatar_url", "picture")
                                     )
+                                    val identityChanged = authenticatedUserId != userId
                                     authenticatedUserId = userId
-                                    profileLoading = userId != null
+                                    if (identityChanged) {
+                                        profileUsername = cachedUsername?.takeIf { it.isNotBlank() }
+                                            ?: metadataValue("username")
+                                            ?: accountName
+                                    }
+                                    profileLoading = false
                                     profileLoadError = null
                                     activeUserId = userId
                                     if (userId != null) {
@@ -195,15 +208,34 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                LaunchedEffect(authenticatedUserId, usernameRefresh) {
+                LaunchedEffect(authenticatedUserId, usernameRefresh, syncTrigger) {
                     val userId = authenticatedUserId
                     if (userId != null) {
-                        profileLoading = true
+                        val cache = getSharedPreferences("argonapp_profile_cache", MODE_PRIVATE)
+                        val cached = cache.getString("username:$userId", null)
+                        if (!studySyncManager.hasValidatedNetwork()) {
+                            if (!cached.isNullOrBlank()) profileUsername = cached
+                            profileLoading = false
+                            profileLoadError = null
+                            return@LaunchedEffect
+                        }
+
+                        profileLoading = profileUsername.isNullOrBlank()
                         profileLoadError = null
                         try {
-                            profileUsername = loadArgonappProfileUsername(userId)
+                            val loadedUsername = loadArgonappProfileUsername(userId)
+                            profileUsername = loadedUsername
+                            if (!loadedUsername.isNullOrBlank()) {
+                                cache.edit().putString("username:$userId", loadedUsername).apply()
+                            } else {
+                                cache.edit().remove("username:$userId").apply()
+                            }
                         } catch (_: Exception) {
-                            profileLoadError = "Could not load your account profile. Check your connection and retry."
+                            // A cached/fallback identity is enough to open the dashboard.
+                            // Only block on this screen when no identity is available yet.
+                            if (profileUsername.isNullOrBlank()) {
+                                profileLoadError = "Could not load your account profile. Check your connection and retry."
+                            }
                         } finally {
                             profileLoading = false
                         }
@@ -222,7 +254,7 @@ class MainActivity : ComponentActivity() {
                             )
                             userId != null -> when {
                                 profileLoading -> ArgonappProfileLoadingScreen()
-                                profileLoadError != null -> ArgonappProfileLoadingScreen(
+                                profileLoadError != null && profileUsername.isNullOrBlank() -> ArgonappProfileLoadingScreen(
                                     message = profileLoadError,
                                     onRetry = { usernameRefresh++ }
                                 )
@@ -230,6 +262,8 @@ class MainActivity : ComponentActivity() {
                                     userId = userId,
                                     onSaved = { username ->
                                         profileUsername = username
+                                        getSharedPreferences("argonapp_profile_cache", MODE_PRIVATE)
+                                            .edit().putString("username:$userId", username).apply()
                                         accountProfile = accountProfile.copy(name = username)
                                     },
                                     onSignOut = {
@@ -286,12 +320,10 @@ class MainActivity : ComponentActivity() {
             }
             val active = connectivity.activeNetwork
             val capabilities = active?.let(connectivity::getNetworkCapabilities)
-            if (
-                capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
+            val validated = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
                 capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-            ) {
-                signalNetworkSync()
-            } else {
+            observeConnectivity(validated)
+            if (!validated) {
                 activeUserId?.let { userId ->
                     runCatching { studySyncManager.markCurrentSessionOffline(userId) }
                 }
@@ -316,6 +348,20 @@ class MainActivity : ComponentActivity() {
             networkCallbackRegistered = false
         }
         super.onDestroy()
+    }
+
+    private fun observeConnectivity(validated: Boolean) {
+        val preferences = getSharedPreferences("argonapp_connection_state", MODE_PRIVATE)
+        if (!preferences.getBoolean("initialized", false)) {
+            preferences.edit()
+                .putBoolean("initialized", true)
+                .putBoolean("validated", validated)
+                .apply()
+            return
+        }
+        val wasValidated = preferences.getBoolean("validated", false)
+        preferences.edit().putBoolean("validated", validated).apply()
+        if (validated && !wasValidated) signalNetworkSync()
     }
 
     private fun signalNetworkSync() {

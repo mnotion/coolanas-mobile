@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.util.Base64
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import androidx.work.ExistingWorkPolicy
@@ -255,6 +256,7 @@ class StudySyncManager(context: Context) {
     private fun terminalClockOffsetKey(userId: String) = key(userId, "account_stopwatch_clock_offset_ms")
     private fun runningSubjectKey(userId: String) = key(userId, "account_stopwatch_running_subject")
     private fun selectedSubjectKey(userId: String) = key(userId, "selected_subject")
+    private fun profileAvatarCacheKey(userId: String) = key(userId, "profile_avatar_png_b64")
 
     fun cachedSubjects(userId: String): List<StudySubject>? {
         if (!preferences.getBoolean(initializedKey(userId), false)) return null
@@ -326,12 +328,15 @@ class StudySyncManager(context: Context) {
             "Unsupported stopwatch action."
         }
         val current = timerState(userId)
+        val offlineAtTap = !hasValidatedNetwork()
         val effectiveAction = when (requestedAction) {
             "toggle" -> if (current.startedAtMs != null) "pause" else "start"
             else -> requestedAction
         }
         val subject = if (effectiveAction == "start") {
-            selectedSubjectOverride?.takeIf { it.isNotBlank() } ?: current.selectedSubject
+            selectedSubjectOverride?.takeIf { it.isNotBlank() }
+                ?: current.selectedSubject
+                ?: if (offlineAtTap) "Unassigned" else null
         } else {
             current.runningSubject
                 ?: selectedSubjectOverride?.takeIf { it.isNotBlank() }
@@ -340,7 +345,6 @@ class StudySyncManager(context: Context) {
         if (effectiveAction == "start" && subject.isNullOrBlank()) return@synchronized null
 
         val actionTimeMs = System.currentTimeMillis() + cachedServerClockOffsetMs(userId)
-        val offlineAtTap = !hasValidatedNetwork()
         val offlineSession = preferences.getBoolean(offlineSessionKey(userId), false)
         val recordAsOffline = offlineAtTap || offlineSession
         val checkpoint = preferences.getLong(analyticsCheckpointKey(userId), 0L).takeIf { it > 0L }
@@ -463,6 +467,9 @@ class StudySyncManager(context: Context) {
 
     suspend fun loadSubjects(userId: String): StudySubjectsLoad {
         val cached = cachedSubjects(userId)
+        if (!hasValidatedNetwork()) {
+            return StudySubjectsLoad(cached ?: defaultSubjects, editable = false)
+        }
         return try {
             if (preferences.getBoolean(subjectsDirtyKey(userId), false)) {
                 syncSubjects(userId)
@@ -490,8 +497,31 @@ class StudySyncManager(context: Context) {
         }
     }
 
+    fun cachedProfileAvatar(userId: String): Bitmap? {
+        val encoded = preferences.getString(profileAvatarCacheKey(userId), null) ?: return null
+        return try {
+            if (encoded.length > 3 * 1024 * 1024) return null
+            val bytes = Base64.decode(encoded, Base64.NO_WRAP)
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun cacheProfileAvatar(userId: String, bitmap: Bitmap) {
+        runCatching {
+            val output = java.io.ByteArrayOutputStream()
+            if (bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) {
+                val encoded = Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
+                preferences.edit().putString(profileAvatarCacheKey(userId), encoded).apply()
+            }
+        }
+    }
+
     suspend fun loadProfileAvatar(userId: String, googleAvatarUrl: String?): Bitmap? =
         withContext(Dispatchers.IO) {
+            val cached = cachedProfileAvatar(userId)
+            if (!hasValidatedNetwork()) return@withContext cached
             val customUrl = try {
                 val result = invokeFunction(buildJsonObject {
                     put("action", JsonPrimitive("profile_picture_get"))
@@ -503,9 +533,12 @@ class StudySyncManager(context: Context) {
             }
             for (candidate in listOfNotNull(customUrl, googleAvatarUrl).distinct()) {
                 val bitmap = downloadAvatar(candidate)
-                if (bitmap != null) return@withContext bitmap
+                if (bitmap != null) {
+                    cacheProfileAvatar(userId, bitmap)
+                    return@withContext bitmap
+                }
             }
-            null
+            cached
         }
 
     /**
@@ -1123,6 +1156,14 @@ class StudySyncManager(context: Context) {
             }
             if (!saved) throw IllegalStateException("Could not persist the remaining offline analytics queue.")
         }
+    }
+
+    fun isConnectionReconnecting(): Boolean {
+        val connectivity = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val network = connectivity.activeNetwork ?: return false
+        val capabilities = connectivity.getNetworkCapabilities(network) ?: return false
+        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     }
 
     fun hasValidatedNetwork(): Boolean {
