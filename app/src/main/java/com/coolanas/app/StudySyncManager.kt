@@ -1034,7 +1034,7 @@ class StudySyncManager(context: Context) {
             }
         }
 
-    private fun checkpointRunningOfflineSession(userId) = synchronized(accountStateLock) {
+    private fun checkpointRunningOfflineSession(userId: String) = synchronized(accountStateLock) {
         if (!preferences.getBoolean(offlineSessionKey(userId), false)) return@synchronized
         val current = timerState(userId)
         val startedAt = current.startedAtMs

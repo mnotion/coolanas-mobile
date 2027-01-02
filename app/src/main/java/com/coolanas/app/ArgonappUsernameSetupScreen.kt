@@ -174,6 +174,7 @@ fun ArgonappUsernameSetupScreen(
                 Spacer(Modifier.height(14.dp))
                 Text(message.orEmpty(), color = Color(0xFF9A2222), fontSize = 13.sp, textAlign = TextAlign.Center)
             }
+            }
         }
     }
 }
