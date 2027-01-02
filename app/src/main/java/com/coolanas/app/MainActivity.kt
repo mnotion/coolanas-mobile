@@ -129,20 +129,20 @@ class MainActivity : ComponentActivity() {
                                             try { metadata?.get(key)?.jsonPrimitive?.contentOrNull }
                                             catch (_: Exception) { null }
                                         }
-                                    accountProfile = CoolanasAccountProfile(
-                                        name = metadataValue("full_name", "name", "user_name")
-                                            ?: "Account",
+                                    val profile = CoolanasAccountProfile(
+                                        name = metadataValue("full_name", "name", "user_name") ?: "Account",
                                         email = user?.email.orEmpty(),
                                         googleAvatarUrl = metadataValue("avatar_url", "picture")
                                     )
+                                    accountProfile = profile
                                     authenticatedUserId = userId
                                     activeUserId = userId
                                     if (userId != null) {
                                         cachedAccountPrefs.edit()
                                             .putString(CACHED_USER_ID, userId)
-                                            .putString(CACHED_NAME, accountProfile.name)
-                                            .putString(CACHED_EMAIL, accountProfile.email)
-                                            .putString(CACHED_AVATAR_URL, accountProfile.googleAvatarUrl)
+                                            .putString(CACHED_NAME, profile.name)
+                                            .putString(CACHED_EMAIL, profile.email)
+                                            .putString(CACHED_AVATAR_URL, profile.googleAvatarUrl)
                                             .apply()
                                         StudySyncWorker.enqueue(applicationContext, userId)
                                     }
