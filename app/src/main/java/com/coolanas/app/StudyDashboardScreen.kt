@@ -303,6 +303,14 @@ fun StudyDashboardScreen(
         entryVisible = false
         delay(65L)
         entryVisible = true
+        timer = repository.timerState(userId)
+        subjects = repository.cachedSubjects(userId) ?: StudySyncManager.defaultSubjects
+        subjectsEditable = repository.hasValidatedNetwork()
+        avatar = repository.cachedProfileAvatar(userId)
+        if (!repository.hasValidatedNetwork()) {
+            stopwatchReady = true
+            return@LaunchedEffect
+        }
         try {
             val terminal = withContext(Dispatchers.IO) {
                 repository.accountStopwatchAction(userId, "get")
@@ -313,7 +321,8 @@ fun StudyDashboardScreen(
             stopwatchReady = true
             stopwatchError = null
         } catch (error: Exception) {
-            stopwatchError = error.message ?: "Your account stopwatch could not be loaded."
+            stopwatchReady = true
+            stopwatchError = null
         }
         val loadedSubjects = withContext(Dispatchers.IO) { repository.loadSubjects(userId) }
         subjects = loadedSubjects.subjects
