@@ -335,8 +335,7 @@ class StudySyncManager(context: Context) {
         }
         val subject = if (effectiveAction == "start") {
             selectedSubjectOverride?.takeIf { it.isNotBlank() }
-                ?: current.selectedSubject
-                ?: if (offlineAtTap) "Unassigned" else null
+                ?: current.selectedSubject?.takeIf { it.isNotBlank() }
         } else {
             current.runningSubject
                 ?: selectedSubjectOverride?.takeIf { it.isNotBlank() }

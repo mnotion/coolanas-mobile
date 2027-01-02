@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -444,7 +445,7 @@ fun StudyDashboardScreen(
             selectedSubjectOverride = selectedSubject
         )
         if (prepared == null) {
-            statusMessage = if (selectedSubject.isNullOrBlank() && validatedNetwork) {
+            statusMessage = if (selectedSubject.isNullOrBlank()) {
                 "Select a subject before starting your study session."
             } else {
                 "Could not save the timer locally. Try again."
@@ -549,21 +550,33 @@ fun StudyDashboardScreen(
         entryVisible = false
         delay(70L)
         entryVisible = true
-        try {
-            val requestVersion = timerActionVersion
-            val result = withContext(Dispatchers.IO) {
-                repository.accountStopwatchAction(userId, "get")
-            }
-            clockOffsetMs = result.serverClockOffsetMs
-            if (requestVersion == timerActionVersion && timerActionsPending == 0) {
-                timer = result.timer
+        if (!repository.hasValidatedNetwork()) {
+            timer = repository.timerState(userId)
+            clockOffsetMs = repository.cachedServerClockOffsetMs(userId)
+            timerReady = true
+            statusMessage = null
+            updateArgonTimerNotification(appContext, timer, clockOffsetMs, selectedSubject)
+        } else {
+            try {
+                val requestVersion = timerActionVersion
+                val result = withContext(Dispatchers.IO) {
+                    repository.accountStopwatchAction(userId, "get")
+                }
+                clockOffsetMs = result.serverClockOffsetMs
+                if (requestVersion == timerActionVersion && timerActionsPending == 0) {
+                    timer = result.timer
+                    timerReady = true
+                    statusMessage = null
+                    updateArgonTimerNotification(appContext, result.timer, result.serverClockOffsetMs, selectedSubject)
+                }
+            } catch (_: Exception) {
+                // The local stopwatch cache keeps the timer usable if the server cannot be reached.
+                timer = repository.timerState(userId)
+                clockOffsetMs = repository.cachedServerClockOffsetMs(userId)
                 timerReady = true
                 statusMessage = null
-                updateArgonTimerNotification(appContext, result.timer, result.serverClockOffsetMs, selectedSubject)
+                updateArgonTimerNotification(appContext, timer, clockOffsetMs, selectedSubject)
             }
-        } catch (error: Exception) {
-            timerReady = false
-            statusMessage = error.message ?: "The stopwatch could not be loaded."
         }
         val loadedSubjects = withContext(Dispatchers.IO) { repository.loadSubjects(userId) }
         subjects = loadedSubjects.subjects
@@ -924,25 +937,26 @@ fun StudyDashboardScreen(
                                         }
                                     } else {
                                         Surface(
-                                            modifier = if (canEditSubjects) {
-                                                Modifier.argonPressClickable(
-                                                    onClick = {
-                                                        selectedSubject = subject.name
-                                                        repository.selectSubject(userId, subject.name)
-                                                        statusMessage = null
-                                                        subjectMenu = null
-                                                    },
-                                                    onLongClick = {
+                                            modifier = Modifier.argonPressClickable(
+                                                onClick = {
+                                                    selectedSubject = subject.name
+                                                    repository.selectSubject(userId, subject.name)
+                                                    statusMessage = null
+                                                    subjectMenu = null
+                                                    colourMenuSubject = null
+                                                },
+                                                onLongClick = if (canEditSubjects) {
+                                                    ({
                                                         subjectMenu = if (subjectMenu == subject.name) null else subject.name
                                                         colourMenuSubject = null
-                                                    }
-                                                )
-                                            } else Modifier,
+                                                    })
+                                                } else null
+                                            ),
                                             shape = CircleShape,
-                                            color = if (canEditSubjects) ArgonSubjectPalette[subject.color.coerceIn(0, 6)] else Color(0xFFD6D6D6),
+                                            color = ArgonSubjectPalette[subject.color.coerceIn(0, 6)],
                                             border = if (selected) BorderStroke(2.dp, selectedSubjectRingColor) else BorderStroke(1.dp, Color.Transparent)
                                         ) {
-                                            Text(subject.name, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), color = if (canEditSubjects) Color(0xFF454545) else Color(0xFF888888), fontSize = 12.sp, maxLines = 1)
+                                            Text(subject.name, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), color = Color(0xFF454545), fontSize = 12.sp, maxLines = 1)
                                         }
                                     }
                                 }

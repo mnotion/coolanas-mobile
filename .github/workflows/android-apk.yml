@@ -4,6 +4,12 @@ on:
   push:
     branches: [main, feat/argon-mobile-dashboard]
   workflow_dispatch:
+  inputs:
+    bump_version:
+      description: "Increment the Android version before building"
+      required: false
+      type: boolean
+      default: false
 
 concurrency:
   group: android-apk-${{ github.ref }}
@@ -39,6 +45,7 @@ jobs:
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
       - name: Set next APK version
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.bump_version }}
         run: |
           CURRENT_VERSION="$(awk '/^[[:space:]]*versionCode = [0-9]+/ { gsub(/[^0-9]/, ""); print; exit }' app/build.gradle.kts)"
           if [ -z "$CURRENT_VERSION" ]; then
