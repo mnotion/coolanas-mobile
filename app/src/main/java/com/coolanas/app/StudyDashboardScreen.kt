@@ -1079,7 +1079,8 @@ fun StudyDashboardScreen(
                     Surface(
                         modifier = Modifier
                             .size(30.dp)
-                            .coolanasGlassClickable(shape = CircleShape, tint = Color(0xFF303238)) {
+                            .alpha(if (connectionOnline) 1f else 0.35f)
+                            .coolanasGlassClickable(shape = CircleShape, enabled = connectionOnline, tint = Color(0xFF303238)) {
                                 if (subjects.size < 40) {
                                     val base = "New subject"
                                     var candidate = base
