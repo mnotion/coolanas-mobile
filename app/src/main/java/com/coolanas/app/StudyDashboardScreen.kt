@@ -520,45 +520,58 @@ fun StudyDashboardScreen(
             return
         }
         val previous = timer
-        val estimatedServerNow = System.currentTimeMillis() + serverClockOffsetMs
+        val useOffline = !repository.hasValidatedNetwork() || repository.hasOfflineStopwatchChanges(userId)
+        val estimatedNow = System.currentTimeMillis() + if (useOffline) 0L else serverClockOffsetMs
         val optimistic = when (action) {
             "start" -> previous.copy(
-                startedAtMs = if (previous.startedAtMs == null) estimatedServerNow else previous.startedAtMs,
+                startedAtMs = if (previous.startedAtMs == null) estimatedNow else previous.startedAtMs,
                 runningSubject = selectedSubject ?: previous.runningSubject
             )
-            "pause" -> previous.copy(
-                elapsedMs = previous.elapsedAt(estimatedServerNow),
-                startedAtMs = null,
-                runningSubject = null
-            )
-            "reset" -> previous.copy(
-                elapsedMs = 0L,
-                startedAtMs = null,
-                runningSubject = null
-            )
+            "pause" -> previous.copy(elapsedMs = previous.elapsedAt(estimatedNow), startedAtMs = null, runningSubject = null)
+            "reset" -> previous.copy(elapsedMs = 0L, startedAtMs = null, runningSubject = null)
             else -> previous
         }
         timer = optimistic
-        updateStudyTimerNotification(appContext, optimistic, serverClockOffsetMs, selectedSubject)
+        updateStudyTimerNotification(appContext, optimistic, if (useOffline) 0L else serverClockOffsetMs, selectedSubject)
         stopwatchBusy = true
         stopwatchError = null
         scope.launch {
             try {
                 val result = withContext(Dispatchers.IO) {
-                    repository.accountStopwatchAction(
-                        userId = userId,
-                        action = action,
-                        subjectForStart = selectedSubject
-                    )
+                    if (useOffline) {
+                        repository.offlineStopwatchAction(userId, action, selectedSubject)
+                    } else {
+                        repository.accountStopwatchAction(userId, action, selectedSubject)
+                    }
                 }
                 timer = result.timer
                 serverClockOffsetMs = result.serverClockOffsetMs
+                stopwatchReady = true
                 updateStudyTimerNotification(appContext, result.timer, result.serverClockOffsetMs, selectedSubject)
-                if (action == "pause" || action == "reset") syncInBackground()
+                if (useOffline && result.timer.startedAtMs == null && repository.hasValidatedNetwork()) {
+                    withContext(Dispatchers.IO) { repository.reconcileOfflineStopwatch(userId) }
+                } else if (!useOffline && (action == "pause" || action == "reset")) {
+                    syncInBackground()
+                }
             } catch (error: Exception) {
-                timer = previous
-                updateStudyTimerNotification(appContext, previous, serverClockOffsetMs, selectedSubject)
-                stopwatchError = error.message ?: "Your personal stopwatch could not sync. Try again."
+                if (!repository.hasValidatedNetwork()) {
+                    try {
+                        val result = withContext(Dispatchers.IO) {
+                            repository.offlineStopwatchAction(userId, action, selectedSubject)
+                        }
+                        timer = result.timer
+                        serverClockOffsetMs = 0L
+                        stopwatchReady = true
+                        updateStudyTimerNotification(appContext, result.timer, 0L, selectedSubject)
+                    } catch (localError: Exception) {
+                        timer = previous
+                        stopwatchError = localError.message ?: "Could not save the offline timer."
+                    }
+                } else {
+                    timer = previous
+                    updateStudyTimerNotification(appContext, previous, serverClockOffsetMs, selectedSubject)
+                    stopwatchError = error.message ?: "Your personal stopwatch could not sync. Try again."
+                }
             } finally {
                 stopwatchBusy = false
             }
