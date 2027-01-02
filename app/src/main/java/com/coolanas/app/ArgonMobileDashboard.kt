@@ -1126,7 +1126,7 @@ fun StudyDashboardScreen(
                 )
                 AnimatedVisibility(
                     visible = profileMenu,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 66.dp, end = 18.dp).zIndex(7f),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 56.dp, end = 18.dp).zIndex(7f),
                     enter = fadeIn(tween(170)) + slideInVertically(initialOffsetY = { -12 }, animationSpec = tween(200)),
                     exit = fadeOut(tween(120)) + slideOutVertically(targetOffsetY = { -8 }, animationSpec = tween(120))
                 ) {
