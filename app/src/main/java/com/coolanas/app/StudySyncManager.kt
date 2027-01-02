@@ -220,6 +220,7 @@ class StudySyncManager(context: Context) {
 
     suspend fun loadProfileAvatar(userId: String, googleAvatarUrl: String?): Bitmap? =
         withContext(Dispatchers.IO) {
+            val cached = cachedProfileAvatar(userId)
             val customUrl = try {
                 val result = invokeFunction(buildJsonObject {
                     put("action", JsonPrimitive("profile_picture_get"))
@@ -231,9 +232,16 @@ class StudySyncManager(context: Context) {
             }
             for (candidate in listOfNotNull(customUrl, googleAvatarUrl).distinct()) {
                 val bitmap = downloadAvatar(candidate)
-                if (bitmap != null) return@withContext bitmap
+                if (bitmap != null) {
+                    try {
+                        FileOutputStream(avatarFile(userId)).use { output ->
+                            bitmap.compress(Bitmap.CompressFormat.JPEG, 88, output)
+                        }
+                    } catch (_: Exception) { }
+                    return@withContext bitmap
+                }
             }
-            null
+            cached
         }
 
     /**
