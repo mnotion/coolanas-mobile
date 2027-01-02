@@ -300,7 +300,9 @@ fun StudyDashboardScreen(
     var subjects by remember(userId) {
         mutableStateOf(repository.cachedSubjects(userId) ?: StudySyncManager.defaultSubjects)
     }
-    var selectedSubject by remember(userId) { mutableStateOf(repository.selectedSubject(userId)) }
+    var selectedSubject by remember(userId) {
+        mutableStateOf(repository.selectedSubject(userId) ?: (repository.cachedSubjects(userId) ?: StudySyncManager.defaultSubjects).firstOrNull()?.name)
+    }
     var subjectsEditable by remember(userId) { mutableStateOf(true) }
     var validatedNetwork by remember(userId) { mutableStateOf(repository.hasValidatedNetwork()) }
     var reconnecting by remember(userId) { mutableStateOf(false) }
