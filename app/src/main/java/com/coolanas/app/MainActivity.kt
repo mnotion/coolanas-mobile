@@ -77,7 +77,18 @@ class MainActivity : ComponentActivity() {
         CoolanasNotifications.createChannels(applicationContext)
         handleAuthDeeplink(intent)
         setContent {
-            var accountProfile by remember { mutableStateOf(CoolanasAccountProfile()) }
+            val cachedAccountPrefs = remember {
+                getSharedPreferences(CACHED_ACCOUNT_PREFS, MODE_PRIVATE)
+            }
+            var accountProfile by remember {
+                mutableStateOf(
+                    CoolanasAccountProfile(
+                        name = cachedAccountPrefs.getString(CACHED_NAME, "Account") ?: "Account",
+                        email = cachedAccountPrefs.getString(CACHED_EMAIL, "").orEmpty(),
+                        googleAvatarUrl = cachedAccountPrefs.getString(CACHED_AVATAR_URL, null)
+                    )
+                )
+            }
             val notificationPermissionLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.RequestPermission(),
                 onResult = { }
@@ -91,7 +102,9 @@ class MainActivity : ComponentActivity() {
                 }
             }
             CoolanasTheme() {
-                var authenticatedUserId by remember { mutableStateOf<String?>(null) }
+                var authenticatedUserId by remember {
+                    mutableStateOf(cachedAccountPrefs.getString(CACHED_USER_ID, null))
+                }
                 var isStartingLogin by remember { mutableStateOf(false) }
                 var errorLog by remember { mutableStateOf<String?>(null) }
                 var syncTrigger by remember { mutableIntStateOf(0) }
@@ -174,6 +187,9 @@ class MainActivity : ComponentActivity() {
                                 scope.launch {
                                     try {
                                         SupabaseClientProvider.client.auth.signOut()
+                                        cachedAccountPrefs.edit().clear().apply()
+                                        authenticatedUserId = null
+                                        activeUserId = null
                                     } catch (error: Exception) {
                                         reportAuthError(
                                             "Could not sign out: ${error.message ?: error::class.java.simpleName}",
@@ -360,5 +376,10 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val LOG_TAG = "CoolanasAuth"
+        private const val CACHED_ACCOUNT_PREFS = "coolanas_cached_account"
+        private const val CACHED_USER_ID = "user_id"
+        private const val CACHED_NAME = "name"
+        private const val CACHED_EMAIL = "email"
+        private const val CACHED_AVATAR_URL = "avatar_url"
     }
 }
