@@ -231,17 +231,26 @@ private fun ArgonProfileMenuAction(
 private fun ArgonSubjectMenuAction(
     label: String,
     destructive: Boolean = false,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
     Surface(
-        modifier = Modifier.width(88.dp).argonPressClickable(onClick, pressedScale = 0.96f),
+        modifier = if (enabled) {
+            Modifier.width(88.dp).argonPressClickable(onClick, pressedScale = 0.96f)
+        } else {
+            Modifier.width(88.dp)
+        },
         shape = RoundedCornerShape(14.dp),
         color = Color.Transparent
     ) {
         Text(
             label,
             modifier = Modifier.padding(horizontal = 5.dp, vertical = 12.dp),
-            color = if (destructive) Color(0xFFB23A3A) else Color(0xFF242126),
+            color = when {
+                !enabled -> Color(0xFFB8B8B8)
+                destructive -> Color(0xFFB23A3A)
+                else -> Color(0xFF242126)
+            },
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.Center,
@@ -945,12 +954,10 @@ fun StudyDashboardScreen(
                                                     subjectMenu = null
                                                     colourMenuSubject = null
                                                 },
-                                                onLongClick = if (canEditSubjects) {
-                                                    ({
-                                                        subjectMenu = if (subjectMenu == subject.name) null else subject.name
-                                                        colourMenuSubject = null
-                                                    })
-                                                } else null
+                                                onLongClick = {
+                                                    subjectMenu = if (subjectMenu == subject.name) null else subject.name
+                                                    colourMenuSubject = null
+                                                }
                                             ),
                                             shape = CircleShape,
                                             color = ArgonSubjectPalette[subject.color.coerceIn(0, 6)],
@@ -1020,7 +1027,7 @@ fun StudyDashboardScreen(
                                 }
                             }
                             val menuSubject = subjects.firstOrNull { it.name == subjectMenu }
-                            if (canEditSubjects && menuSubject != null) {
+                            if (menuSubject != null) {
                                 Surface(
                                     shape = RoundedCornerShape(25.dp),
                                     color = Color.White.copy(alpha = 0.97f),
@@ -1032,16 +1039,16 @@ fun StudyDashboardScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(3.dp)
                                     ) {
-                                        ArgonSubjectMenuAction("Rename") {
+                                        ArgonSubjectMenuAction("Rename", enabled = canEditSubjects) {
                                             subjectDraft = menuSubject.name
                                             editingSubject = menuSubject.name
                                             subjectMenu = null
                                         }
-                                        ArgonSubjectMenuAction("Colour") {
+                                        ArgonSubjectMenuAction("Colour", enabled = canEditSubjects) {
                                             colourMenuSubject = menuSubject.name
                                             subjectMenu = null
                                         }
-                                        ArgonSubjectMenuAction("Delete", destructive = true) {
+                                        ArgonSubjectMenuAction("Delete", destructive = true, enabled = canEditSubjects) {
                                             updateSubjects(subjects.filterNot { it.name == menuSubject.name })
                                             subjectMenu = null
                                         }
