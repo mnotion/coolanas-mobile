@@ -172,7 +172,7 @@ fun StudyDashboardScreen(
     }
     var subjectsEditable by remember(userId) { mutableStateOf(true) }
     var selectedSubject by remember(userId) {
-        mutableStateOf(repository.selectedSubject(userId))
+        mutableStateOf(repository.selectedSubject(userId) ?: (cached ?: StudySyncManager.defaultSubjects).firstOrNull()?.name)
     }
     var timer by remember(userId) { mutableStateOf(repository.timerState(userId)) }
     var now by remember(userId) { mutableLongStateOf(System.currentTimeMillis()) }
@@ -383,6 +383,7 @@ fun StudyDashboardScreen(
                 subjectsEditable = false
             } else if (wasOffline) {
                 wasOffline = false
+                subjectsEditable = true
                 reconnecting = true
                 val synced = withContext(Dispatchers.IO) {
                     if (repository.hasOfflineStopwatchChanges(userId) && repository.timerState(userId).startedAtMs == null) {
@@ -899,7 +900,7 @@ fun StudyDashboardScreen(
                                 runStopwatchAction(if (timerRunning) "pause" else "start")
                             },
                             icon = if (timerRunning) TimerControlIcon.Pause else TimerControlIcon.Play,
-                            enabled = stopwatchReady && !stopwatchBusy && subjectsEditable &&
+                            enabled = stopwatchReady && !stopwatchBusy &&
                                 (timerRunning || !selectedSubject.isNullOrBlank())
                         )
                     }
