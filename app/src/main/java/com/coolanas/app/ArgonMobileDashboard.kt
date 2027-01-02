@@ -309,7 +309,9 @@ fun StudyDashboardScreen(
     var subjects by remember(userId) {
         mutableStateOf(repository.cachedSubjects(userId) ?: StudySyncManager.defaultSubjects)
     }
-    var selectedSubject by remember(userId) { mutableStateOf(repository.selectedSubject(userId)) }
+    var selectedSubject by remember(userId) {
+        mutableStateOf(repository.selectedSubject(userId) ?: (repository.cachedSubjects(userId) ?: StudySyncManager.defaultSubjects).firstOrNull()?.name)
+    }
     var subjectsEditable by remember(userId) { mutableStateOf(true) }
     var validatedNetwork by remember(userId) { mutableStateOf(repository.hasValidatedNetwork()) }
     var reconnecting by remember(userId) { mutableStateOf(false) }
@@ -1133,7 +1135,7 @@ fun StudyDashboardScreen(
                 )
                 AnimatedVisibility(
                     visible = profileMenu,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 66.dp, end = 18.dp).zIndex(7f),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 56.dp, end = 18.dp).zIndex(7f),
                     enter = fadeIn(tween(170)) + slideInVertically(initialOffsetY = { -12 }, animationSpec = tween(200)),
                     exit = fadeOut(tween(120)) + slideOutVertically(targetOffsetY = { -8 }, animationSpec = tween(120))
                 ) {

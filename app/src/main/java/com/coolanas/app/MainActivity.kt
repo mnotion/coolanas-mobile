@@ -68,19 +68,44 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         studySyncManager = StudySyncManager(applicationContext)
+        activeUserId = getSharedPreferences("argonapp_timer_runtime", MODE_PRIVATE).getString("active_user_id", null)
         ArgonappNotifications.createChannels(applicationContext)
         handleAuthDeeplink(intent)
 
         setContent {
-            var accountProfile by remember { mutableStateOf(ArgonappAccountProfile()) }
-            var authenticatedUserId by remember { mutableStateOf<String?>(null) }
-            var profileUsername by remember { mutableStateOf<String?>(null) }
+            var networkAvailable by remember { mutableStateOf(studySyncManager.hasValidatedNetwork()) }
+            LaunchedEffect(Unit) {
+                while (true) {
+                    networkAvailable = studySyncManager.hasValidatedNetwork()
+                    delay(500L)
+                }
+            }
+            val runtimePreferences = remember {
+                getSharedPreferences("argonapp_timer_runtime", MODE_PRIVATE)
+            }
+            val profileCache = remember {
+                getSharedPreferences("argonapp_profile_cache", MODE_PRIVATE)
+            }
+            val cachedUserId = remember { runtimePreferences.getString("active_user_id", null) }
+            var accountProfile by remember {
+                mutableStateOf(
+                    ArgonappAccountProfile(
+                        name = cachedUserId?.let { profileCache.getString("name:$it", null) } ?: "Account",
+                        email = cachedUserId?.let { profileCache.getString("email:$it", null) }.orEmpty(),
+                        googleAvatarUrl = cachedUserId?.let { profileCache.getString("avatar_url:$it", null) }
+                    )
+                )
+            }
+            var authenticatedUserId by remember { mutableStateOf(cachedUserId) }
+            var profileUsername by remember {
+                mutableStateOf(cachedUserId?.let { profileCache.getString("username:$it", null) })
+            }
             var profileLoading by remember { mutableStateOf(false) }
             var profileLoadError by remember { mutableStateOf<String?>(null) }
             var usernameRefresh by remember { mutableIntStateOf(0) }
             var authError by remember { mutableStateOf<String?>(null) }
-            var authSessionReady by remember { mutableStateOf(false) }
-            var launchOverlayVisible by remember { mutableStateOf(true) }
+            var authSessionReady by remember { mutableStateOf(cachedUserId != null) }
+            var launchOverlayVisible by remember { mutableStateOf(cachedUserId == null) }
             var syncTrigger by remember { mutableIntStateOf(0) }
             val scope = rememberCoroutineScope()
             SideEffect {
@@ -144,11 +169,12 @@ class MainActivity : ComponentActivity() {
                                     val accountName = metadataValue("full_name", "name", "user_name", "username")
                                         ?: user?.email?.substringBefore("@")
                                         ?: "Account"
-                                    accountProfile = ArgonappAccountProfile(
+                                    val profile = ArgonappAccountProfile(
                                         name = accountName,
                                         email = user?.email.orEmpty(),
                                         googleAvatarUrl = metadataValue("avatar_url", "picture")
                                     )
+                                    accountProfile = profile
                                     val identityChanged = authenticatedUserId != userId
                                     authenticatedUserId = userId
                                     if (identityChanged) {
@@ -160,8 +186,12 @@ class MainActivity : ComponentActivity() {
                                     profileLoadError = null
                                     activeUserId = userId
                                     if (userId != null) {
-                                        getSharedPreferences("argonapp_timer_runtime", MODE_PRIVATE)
-                                            .edit().putString("active_user_id", userId).apply()
+                                        runtimePreferences.edit().putString("active_user_id", userId).apply()
+                                        profileCache.edit()
+                                            .putString("name:$userId", profile.name)
+                                            .putString("email:$userId", profile.email)
+                                            .putString("avatar_url:$userId", profile.googleAvatarUrl)
+                                            .apply()
                                     }
                                     authError = null
                                     if (userId != null) {
@@ -171,15 +201,18 @@ class MainActivity : ComponentActivity() {
 
                                 is SessionStatus.NotAuthenticated -> {
                                     authSessionReady = true
-                                    authenticatedUserId = null
-                                    profileUsername = null
-                                    profileLoading = false
-                                    profileLoadError = null
-                                    activeUserId = null
-                                    getSharedPreferences("argonapp_timer_runtime", MODE_PRIVATE)
-                                        .edit().remove("active_user_id").apply()
-                                    StudyTimerNotificationService.hide(applicationContext)
-                                    accountProfile = ArgonappAccountProfile()
+                                    // A failed token refresh while offline must not throw away the
+                                    // locally cached account. Clear it only after a real connection.
+                                    if (studySyncManager.hasValidatedNetwork()) {
+                                        authenticatedUserId = null
+                                        profileUsername = null
+                                        profileLoading = false
+                                        profileLoadError = null
+                                        activeUserId = null
+                                        runtimePreferences.edit().remove("active_user_id").apply()
+                                        StudyTimerNotificationService.hide(applicationContext)
+                                        accountProfile = ArgonappAccountProfile()
+                                    }
                                 }
 
                                 else -> Unit
@@ -260,6 +293,7 @@ class MainActivity : ComponentActivity() {
                                 )
                                 profileUsername.isNullOrBlank() -> ArgonappUsernameSetupScreen(
                                     userId = userId,
+                                    signOutEnabled = networkAvailable,
                                     onSaved = { username ->
                                         profileUsername = username
                                         getSharedPreferences("argonapp_profile_cache", MODE_PRIVATE)
