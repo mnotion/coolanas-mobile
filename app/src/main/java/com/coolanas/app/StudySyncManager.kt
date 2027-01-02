@@ -256,7 +256,8 @@ class StudySyncManager(context: Context) {
         require(action in setOf("start", "pause", "reset"))
         synchronized(accountStateLock) {
             val previous = timerState(userId)
-            val now = System.currentTimeMillis()
+            val cachedOffset = preferences.getLong(terminalClockOffsetKey(userId), 0L)
+            val now = System.currentTimeMillis() + if (previous.startedAtMs != null) cachedOffset else 0L
             val runningSubject = previous.runningSubject ?: selectedSubject(userId) ?: "Unassigned"
             val startedAt = previous.startedAtMs
             val next: StudyTimerState
