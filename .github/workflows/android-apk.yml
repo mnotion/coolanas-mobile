@@ -47,8 +47,30 @@ jobs:
           fi
           NEXT_VERSION="$((CURRENT_VERSION + 1))"
           NEXT_MINOR="$((NEXT_VERSION - 10))"
-          sed -i -E "s/^[[:space:]]*versionCode = [0-9]+/        versionCode = $NEXT_VERSION/" app/build.gradle.kts
-          sed -i -E "s/^[[:space:]]*versionName = \\"[^\\"]+\\"/        versionName = \\"1.$NEXT_MINOR.0\\"/" app/build.gradle.kts
+          export NEXT_VERSION NEXT_MINOR
+          python - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          path = Path("app/build.gradle.kts")
+          content = path.read_text()
+          content, code_count = re.subn(
+              r'(?m)^(\\s*versionCode\\s*=\\s*)\\d+\\s*$',
+              lambda match: f"{match.group(1)}{os.environ['NEXT_VERSION']}",
+              content,
+              count=1,
+          )
+          content, name_count = re.subn(
+              r'(?m)^(\\s*versionName\\s*=\\s*)\"[^\"]+\"\\s*$',
+              lambda match: f"{match.group(1)}\"1.{os.environ['NEXT_MINOR']}.0\"",
+              content,
+              count=1,
+          )
+          if code_count != 1 or name_count != 1:
+              raise SystemExit("Could not update Android versionCode/versionName.")
+          path.write_text(content)
+          PY
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add app/build.gradle.kts
