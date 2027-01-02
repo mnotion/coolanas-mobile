@@ -441,6 +441,7 @@ fun StudyDashboardScreen(
         }
         val observer = launch {
             changes.collect {
+                if (repository.hasOfflineStopwatchChanges(userId)) return@collect
                 try {
                     val latest = withContext(Dispatchers.IO) {
                         repository.accountStopwatchAction(userId, "get")
@@ -451,7 +452,9 @@ fun StudyDashboardScreen(
                     stopwatchReady = true
                     stopwatchError = null
                 } catch (error: Exception) {
-                    stopwatchError = error.message ?: "Could not refresh the shared stopwatch."
+                    if (repository.hasValidatedNetwork()) {
+                        stopwatchError = error.message ?: "Could not refresh the shared stopwatch."
+                    }
                 }
             }
         }
@@ -461,10 +464,13 @@ fun StudyDashboardScreen(
                     channel.subscribe(blockUntilSubscribed = false)
                 }
             } catch (error: Exception) {
-                stopwatchError = error.message ?: "Live updates are unavailable; periodic refresh will continue."
+                if (repository.hasValidatedNetwork()) {
+                    stopwatchError = error.message ?: "Live updates are unavailable; periodic refresh will continue."
+                }
             }
         }
         suspend fun refreshTerminal() {
+            if (!repository.hasValidatedNetwork() || repository.hasOfflineStopwatchChanges(userId)) return
             val latest = withContext(Dispatchers.IO) {
                 repository.accountStopwatchAction(userId, "get")
             }
@@ -479,7 +485,9 @@ fun StudyDashboardScreen(
                 try {
                     refreshTerminal()
                 } catch (error: Exception) {
-                    stopwatchError = error.message ?: "Your account stopwatch could not refresh."
+                    if (repository.hasValidatedNetwork()) {
+                        stopwatchError = error.message ?: "Your account stopwatch could not refresh."
+                    }
                 }
                 delay(15_000L)
             }
