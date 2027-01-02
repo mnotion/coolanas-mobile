@@ -1113,6 +1113,22 @@ fun StudyDashboardScreen(
                 }
             }
 
+        val connectionDotColor = when {
+            !connectionOnline -> Color(0xFFE53935)
+            reconnecting -> Color(0xFFFFC107)
+            greenConnectedUntil > SystemClock.elapsedRealtime() -> if (greenFlashOn) Color(0xFF20C45A) else Color.White
+            else -> Color.Transparent
+        }
+        if (connectionDotColor != Color.Transparent) {
+            Box(
+                Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = 20.dp, top = 20.dp)
+                    .size(7.dp)
+                    .background(connectionDotColor, CircleShape)
+            )
+        }
+
         if (accountMenuOpen) {
             Box(Modifier.fillMaxSize()) {
                 Box(
@@ -1256,6 +1272,62 @@ fun StudyDashboardScreen(
             )
         }
         }
+    }
+}
+
+@Composable
+private fun OfflineStatusGuideScreen(onBack: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
+    ) {
+        Text(
+            "Guide",
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 25.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        Text(
+            "The small dot at the top-left shows your connection.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 14.sp
+        )
+        Text("Red", color = Color(0xFFE53935), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        Text(
+            "You are offline. You can still use the timer. Your study time is saved on your phone with the date and time. Subjects and sign out are unavailable.",
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 14.sp
+        )
+        Text("Yellow", color = Color(0xFFFFB300), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        Text(
+            "Your internet is back. The app is reconnecting and sending your saved study time.",
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 14.sp
+        )
+        Text("Green", color = Color(0xFF20A85A), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        Text(
+            "The app is connected again. The green dot flashes for 10 seconds, then disappears.",
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 14.sp
+        )
+        Text(
+            "No dot means the app is connected and working normally. Saved offline time is added to your web analytics after the connection returns.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 14.sp
+        )
+        Text(
+            "Back",
+            modifier = Modifier
+                .clip(CircleShape)
+                .clickable(onClick = onBack)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            color = MaterialTheme.colorScheme.primary,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold
+        )
     }
 }
 
