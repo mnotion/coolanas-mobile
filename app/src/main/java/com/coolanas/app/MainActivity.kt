@@ -171,15 +171,18 @@ class MainActivity : ComponentActivity() {
 
                                 is SessionStatus.NotAuthenticated -> {
                                     authSessionReady = true
-                                    authenticatedUserId = null
-                                    profileUsername = null
-                                    profileLoading = false
-                                    profileLoadError = null
-                                    activeUserId = null
-                                    getSharedPreferences("argonapp_timer_runtime", MODE_PRIVATE)
-                                        .edit().remove("active_user_id").apply()
-                                    StudyTimerNotificationService.hide(applicationContext)
-                                    accountProfile = ArgonappAccountProfile()
+                                    // A failed token refresh while offline must not throw away the
+                                    // locally cached account. Clear it only after a real connection.
+                                    if (studySyncManager.hasValidatedNetwork()) {
+                                        authenticatedUserId = null
+                                        profileUsername = null
+                                        profileLoading = false
+                                        profileLoadError = null
+                                        activeUserId = null
+                                        runtimePreferences.edit().remove("active_user_id").apply()
+                                        StudyTimerNotificationService.hide(applicationContext)
+                                        accountProfile = ArgonappAccountProfile()
+                                    }
                                 }
 
                                 else -> Unit
