@@ -1183,6 +1183,19 @@ fun StudyDashboardScreen(
                                 }
                             )
                         }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    accountMenuOpen = false
+                                    activePage = DashboardPage.Guide
+                                }
+                                .padding(horizontal = 8.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Guide", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
+                        }
                         Surface(
                             modifier = Modifier.fillMaxWidth().height(1.dp),
                             color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
@@ -1209,8 +1222,9 @@ fun StudyDashboardScreen(
                             "Sign out",
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .alpha(if (connectionOnline) 1f else 0.35f)
                                 .clip(CircleShape)
-                                .clickable {
+                                .clickable(enabled = connectionOnline) {
                                     accountMenuOpen = false
                                     onSignOut()
                                 }
