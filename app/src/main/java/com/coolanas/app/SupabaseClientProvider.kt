@@ -10,7 +10,7 @@ import io.github.jan.supabase.realtime.Realtime
 import io.github.jan.supabase.storage.Storage
 
 object SupabaseClientProvider {
-    const val AUTH_REDIRECT_SCHEME = "argonapp"
+    const val AUTH_REDIRECT_SCHEME = "argonplat"
     const val AUTH_REDIRECT_HOST = "auth-callback"
     const val AUTH_REDIRECT_URL = "$AUTH_REDIRECT_SCHEME://$AUTH_REDIRECT_HOST"
 

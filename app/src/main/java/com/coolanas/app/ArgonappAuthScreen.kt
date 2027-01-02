@@ -161,7 +161,10 @@ fun ArgonappAuthScreen(
     fun startSocial(provider: String) {
         runAuth {
             when (provider) {
-                "google" -> SupabaseClientProvider.client.auth.signInWith(Google)
+                "google" -> SupabaseClientProvider.client.auth.signInWith(
+                    Google,
+                    redirectUrl = SupabaseClientProvider.AUTH_REDIRECT_URL
+                )
                 "discord" -> SupabaseClientProvider.client.auth.signInWith(Discord) {
                     // Keep Discord identities distinct from accounts that happen to
                     // share a verified email address, matching the web sign-in flow.

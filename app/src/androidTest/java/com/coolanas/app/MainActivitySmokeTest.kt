@@ -23,6 +23,8 @@ class MainActivitySmokeTest {
 
     @Test
     fun oauthCallbackUriResolvesToMainActivity() {
+        assertEquals("argonplat://auth-callback", SupabaseClientProvider.AUTH_REDIRECT_URL)
+
         val context = composeRule.activity
         val callbackIntent = Intent(
             Intent.ACTION_VIEW,
