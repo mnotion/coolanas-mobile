@@ -27,6 +27,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -79,7 +80,8 @@ private fun isArgonplatUsernameValid(value: String): Boolean {
 fun ArgonappUsernameSetupScreen(
     userId: String,
     onSaved: (String) -> Unit,
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    signOutEnabled: Boolean
 ) {
     val scope = rememberCoroutineScope()
     var username by remember(userId) { mutableStateOf("") }
@@ -118,7 +120,8 @@ fun ArgonappUsernameSetupScreen(
                 .align(Alignment.TopStart)
                 .padding(start = 10.dp, top = 6.dp)
                 .size(48.dp)
-                .clickable(enabled = !busy, onClick = onSignOut),
+                .alpha(if (signOutEnabled) 1f else 0.35f)
+                .clickable(enabled = !busy && signOutEnabled, onClick = onSignOut),
             contentAlignment = Alignment.Center
         ) {
             Text("‹", color = Color.Black, fontSize = 42.sp, fontWeight = FontWeight.Normal)
