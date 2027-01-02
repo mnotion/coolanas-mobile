@@ -293,6 +293,7 @@ class MainActivity : ComponentActivity() {
                                 )
                                 profileUsername.isNullOrBlank() -> ArgonappUsernameSetupScreen(
                                     userId = userId,
+                                    signOutEnabled = networkAvailable,
                                     onSaved = { username ->
                                         profileUsername = username
                                         getSharedPreferences("argonapp_profile_cache", MODE_PRIVATE)
