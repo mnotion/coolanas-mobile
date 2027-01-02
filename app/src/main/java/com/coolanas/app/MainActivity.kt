@@ -73,6 +73,13 @@ class MainActivity : ComponentActivity() {
         handleAuthDeeplink(intent)
 
         setContent {
+            var networkAvailable by remember { mutableStateOf(studySyncManager.hasValidatedNetwork()) }
+            LaunchedEffect(Unit) {
+                while (true) {
+                    networkAvailable = studySyncManager.hasValidatedNetwork()
+                    delay(500L)
+                }
+            }
             val runtimePreferences = remember {
                 getSharedPreferences("argonapp_timer_runtime", MODE_PRIVATE)
             }
